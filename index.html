@@ -116,6 +116,17 @@ nav a.on .ic{transform:translateY(-1px)}
 .stickybar{position:sticky;top:calc(48px + var(--safe-t));z-index:15;background:var(--bg);padding:8px 0 6px;margin:0 0 2px}
 .imp{border:1.5px dashed #3a3a42;border-radius:16px;padding:18px 14px;text-align:center;background:#101012}
 .imp b{color:var(--acc)}
+
+.mrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+.mrow>div{background:#101012;border:1px solid var(--line);border-radius:13px;padding:9px 11px}
+.mrow .ml{display:block;font-size:11px;color:var(--dim);margin-bottom:3px;line-height:1.3}
+.mrow b{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.mline{font-size:12.5px;color:var(--dim);margin-top:5px;line-height:1.75}
+.mline b{color:var(--ok);font-weight:800}
+.mline .f{color:#ffb0b0}
+.mbig{display:flex;flex-direction:column;gap:2px}
+.mbig .ml{font-size:12px;color:var(--dim)}
+.mbig .mv{font-size:23px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -140,8 +151,8 @@ nav a.on .ic{transform:translateY(-1px)}
 <div class="sheet" id="sheet"><div class="body" id="sheetBody"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=16"></script>
-<script src="views.js?v=16"></script>
-<script src="views2.js?v=16"></script>
+<script src="app.js?v=17"></script>
+<script src="views.js?v=17"></script>
+<script src="views2.js?v=17"></script>
 </body>
 </html>
