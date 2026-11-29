@@ -97,6 +97,10 @@ function vNew(){
       <div class="field"><label>العربون</label><input id="f_dep" inputmode="numeric" value="0" oninput="updShip()"></div>
       <div class="field"><label>الشحن</label><input id="f_ship" inputmode="numeric" value="${shippingFor('')}" oninput="updShip()"></div>
     </div>
+    <div class="grid g2">
+      <div class="field"><label>وزن إضافي فوق 2 كجم</label><input id="f_extra" inputmode="numeric" value="0" oninput="updShip(true)"></div>
+      <div></div>
+    </div>
     <div class="field"><label>الحالة</label>
       <select id="f_status">${STATUSES.map(s=>`<option>${s}</option>`).join('')}</select></div>
     <div class="field"><label>ملاحظات</label><input id="f_notes"></div>
@@ -115,7 +119,7 @@ function vNew(){
 function updShip(){
   const gov = $('#f_gov') ? $('#f_gov').value : '';
   const shipEl = $('#f_ship'); if(!shipEl) return;
-  if(gov && !shipEl.dataset.manual) shipEl.value = shippingFor(gov);
+  if(gov && !shipEl.dataset.manual) shipEl.value = shippingFor(gov, $('#f_extra') ? $('#f_extra').value : 0);
   const price=n($('#f_price')?.value), dep=n($('#f_dep')?.value), ship=n(shipEl.value);
   const dueEl=$('#f_due'); if(dueEl) dueEl.textContent = money(price+ship-dep)+' ج';
 }
@@ -142,7 +146,7 @@ function addOrder(obj){
     gov:$('#f_gov')?.value||'', address:$('#f_addr')?.value.trim()||'',
     items:$('#f_items')?.value.trim()||'', qty:n($('#f_qty')?.value)||1,
     price:n($('#f_price')?.value), deposit:n($('#f_dep')?.value),
-    shipping:n($('#f_ship')?.value), status:$('#f_status')?.value||'جديد',
+    shipping:n($('#f_ship')?.value), extraKg:n($('#f_extra')?.value), status:$('#f_status')?.value||'جديد',
     notes:$('#f_notes')?.value.trim()||'', photos:[], tracking:''
   }, obj||{});
   S.orders.push(o); save();
