@@ -38,10 +38,10 @@ function vHome(){
       <button class="btn-sm btn-acc" onclick="go('orders')">راجعها</button>
     </div></div>`:''}
   <div class="grid g2">
-    <div class="kpi"><div class="lbl">إجمالي المبيعات (كل الطلبات)</div><div class="val">${money(t.sales)} <small>ج.م</small></div></div>
-    <div class="kpi"><div class="lbl">العربون اللي في إيدك</div><div class="val">${money(t.deposits)} <small>ج.م</small></div></div>
-    <div class="kpi"><div class="lbl">مستحق عند البريد (شحن + متبقي)</div><div class="val">${money(t.due)} <small>ج.م</small></div></div>
-    <div class="kpi"><div class="lbl">صافي المحصل بعد خصم ${money(S.settings.codFee)} ج لكل تحصيل</div><div class="val ok-t">${money(t.netCash)} <small>ج.م</small></div></div>
+    <div class="kpi"><div class="mbig"><span class="ml">الصافي اللي يوصلك</span><span class="mv ok-t">${money(accTotals().net)} ج</span></div></div>
+    <div class="kpi"><div class="mbig"><span class="ml">التحصيل من العملاء</span><span class="mv">${money(accTotals().cod)} ج</span></div></div>
+    <div class="kpi"><div class="mbig"><span class="ml">خصم البريد (${money(S.settings.codFee)} ج × ${accTotals().n})</span><span class="mv bad-t">${money(accTotals().fee)} ج</span></div></div>
+    <div class="kpi"><div class="mbig"><span class="ml">الشحن (عليك)</span><span class="mv">${money(accTotals().ship)} ج</span></div></div>
   </div>
   <div class="grid g3" style="margin-top:10px">
     <div class="kpi"><div class="lbl">طلبات جديدة</div><div class="val">${t.newCount}</div></div>
@@ -59,7 +59,8 @@ function vHome(){
            onclick="openOrder('${o.id}')">
         <div>
           <div style="font-weight:600">#${esc(o.serial)} ${esc(o.name||'بدون اسم')}</div>
-          <div class="hint">${esc(o.gov||'')} · ${money(calc(o).due)} ج</div>
+          <div class="hint">${esc(o.gov||'')}</div>
+          ${moneyLine(o)}
         </div>
         <span class="chip ${ST_CLASS[o.status]||''}">${esc(o.status)}</span>
       </div>`).join('') : `<div class="empty">لسه مفيش طلبات.<br>ابدأ من «طلب جديد» أو من البوت على تيليجرام.</div>`}
@@ -213,12 +214,12 @@ function vOrders(){
           ${o.gov?`<span>· ${esc(o.gov)}</span>`:''}
           ${o.tracking?`<span class="badge mono" dir="ltr">${esc(o.tracking)}</span>`:''}
         </div>
+        ${moneyLine(o)}
       </div>
       <div class="right">
-        <div class="amt">${money(c.due)} <small style="font-size:10px;color:var(--dim)">ج</small></div>
-        <span class="chip ${ST_CLASS[o.status]||''}" style="margin-top:4px">${esc(o.status)}</span>
+        <span class="chip ${ST_CLASS[o.status]||''}">${esc(o.status)}</span>
+        <span class="chev">›</span>
       </div>
-      <span class="chev">›</span>
     </div>`}).join('') : `<div class="empty">مفيش طلبات في الفلتر ده</div>`}`;
 }
 function dropPending(i){ S.pending.splice(i,1); save(); render(); }
