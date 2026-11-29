@@ -2,23 +2,23 @@
 'use strict';
 
 /* ---------- Egypt Post / Wassalha ---------- */
-const WA_KEYS = {
-  name:['اسم','العميل','customer','name','المرسل اليه','المستلم'],
-  phone:['موبايل','هاتف','تليفون','جوال','phone','mobile','رقم'],
-  gov:['محافظ','governorate','city','مدينة','المدينة'],
-  address:['عنوان','address','الشارع'],
-  amount:['المبلغ','cod','التحصيل','قيمة','amount','اجمالي','إجمالي'],
-  status:['حالة','status','الحالة'],
-  tracking:['باركود','كود','تتبع','barcode','tracking','رقم الشحنة','الشحنة']
-};
+const WA_KEYS = [
+  ['tracking',['باركود','barcode','تتبع','tracking','رقم الشحنة','رقم الشحنه','شحنة','شحنه','كود']],
+  ['phone',['موبايل','هاتف','تليفون','جوال','phone','mobile','رقم الهاتف','رقم الموبايل','رقم العميل']],
+  ['name',['اسم','العميل','customer','name','المرسل اليه','المستلم']],
+  ['gov',['محافظ','governorate','city','مدينة','مدينه']],
+  ['address',['عنوان','address','الشارع']],
+  ['amount',['المبلغ','cod','التحصيل','قيمة','قيمه','amount','اجمالي','إجمالي','مطلوب']],
+  ['status',['حالة','حاله','status']]
+];
 function waMapHeader(row){
   const map = {};
   row.forEach((cell,idx)=>{
     const c = norm(String(cell||''));
     if(!c) return;
-    for(const [key,words] of Object.entries(WA_KEYS)){
+    for(const [key,words] of WA_KEYS){
       if(map[key]!=null) continue;
-      if(words.some(w=>c.includes(norm(w)))) map[key]=idx;
+      if(words.some(w=>c.includes(norm(w)))){ map[key]=idx; break; }
     }
   });
   return map;
