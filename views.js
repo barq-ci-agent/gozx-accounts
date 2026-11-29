@@ -178,25 +178,24 @@ function vOrders(){
   if(q) list = list.filter(o=>(o.name+' '+o.phone+' '+o.gov+' '+o.address+' '+(o.tracking||'')).toLowerCase().includes(q));
   const t = totals(list);
   return `
-  <div class="row" style="margin-bottom:10px">
-    <input id="searchBox" placeholder="ابحث بالاسم أو الموبايل" value="${esc(S.search)}" oninput="S.search=this.value;render()" style="flex:1">
-  </div>
-  <div class="tabs" style="margin-bottom:10px">
-    ${['الكل',...STATUSES].map(s=>`<button class="${S.filter===s?'on':''}" onclick="S.filter='${s}';render()">${s} ${s==='الكل'?'('+S.orders.length+')':'('+S.orders.filter(o=>o.status===s).length+')'}</button>`).join('')}
-  </div>
-  <div class="card" style="padding:10px 12px">
-    <div class="row" style="justify-content:space-between">
-      <span class="hint">${list.length} طلب · مبيعات ${money(t.sales)} ج · متبقي ${money(t.due)} ج</span>
-      <button class="btn-sm" onclick="exportExcel()">تصدير Excel</button>
+  <div class="stickybar">
+    <input id="searchBox" placeholder="ابحث بالاسم أو الموبايل أو كود الشحنة" value="${esc(S.search)}"
+      oninput="S.search=this.value;render()" inputmode="search" style="margin-bottom:8px">
+    <div class="tabs">
+      ${['الكل',...STATUSES].map(s=>`<button class="${S.filter===s?'on':''}" onclick="S.filter='${s}';render()">${s} ${s==='الكل'?'('+S.orders.length+')':'('+S.orders.filter(o=>o.status===s).length+')'}</button>`).join('')}
     </div>
+  </div>
+  <div class="row" style="justify-content:space-between;padding:0 2px 8px">
+    <span class="hint">${list.length} طلب · مبيعات ${money(t.sales)} ج · متبقي ${money(t.due)} ج</span>
+    <button class="btn-sm" onclick="exportExcel()">تصدير Excel</button>
   </div>
   ${S.pending.length?`
   <div class="card" style="border-color:var(--acc2)">
     <h3 style="color:var(--acc)">من البوت (${S.pending.length})</h3>
     ${S.pending.map((p,i)=>`
-      <div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)">
+      <div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
         <div style="min-width:0">
-          <div style="font-weight:600">${esc(p.name||'بدون اسم')} ${p.phone?'· '+esc(p.phone):''}</div>
+          <div style="font-weight:700">${esc(p.name||'بدون اسم')} ${p.phone?'· '+esc(p.phone):''}</div>
           <div class="hint">${esc(p.gov||'')} ${p.price?'· '+money(p.price)+' ج':''}</div>
         </div>
         <div class="row" style="gap:6px">
@@ -205,19 +204,22 @@ function vOrders(){
         </div>
       </div>`).join('')}
   </div>`:''}
-  <div class="card" style="padding:6px 4px">
-    ${list.length?`<table><thead><tr>
-      <th>#</th><th>العميل</th><th>المحافظة</th><th>المتبقي</th><th>الحالة</th><th></th>
-    </tr></thead><tbody>
-    ${list.map(o=>{const c=calc(o);return `<tr onclick="openOrder('${o.id}')">
-      <td class="mono">${esc(o.serial)}</td>
-      <td><div style="font-weight:600">${esc(o.name||'—')}</div><div class="hint mono">${esc(o.phone||'')}</div></td>
-      <td class="hint">${esc(o.gov||'—')}</td>
-      <td class="mono">${money(c.due)}</td>
-      <td><span class="chip ${ST_CLASS[o.status]||''}">${esc(o.status)}</span></td>
-      <td class="hint">›</td></tr>`}).join('')}
-    </tbody></table>`:`<div class="empty">مفيش طلبات في الفلتر ده</div>`}
-  </div>`;
+  ${list.length? list.map(o=>{const c=calc(o);return `
+    <div class="ord" onclick="openOrder('${o.id}')">
+      <div class="who">
+        <div class="nm">${esc(o.name||'بدون اسم')}</div>
+        <div class="meta">
+          <span class="mono">${esc(o.phone||'')}</span>
+          ${o.gov?`<span>· ${esc(o.gov)}</span>`:''}
+          ${o.tracking?`<span class="badge mono" dir="ltr">${esc(o.tracking)}</span>`:''}
+        </div>
+      </div>
+      <div class="right">
+        <div class="amt">${money(c.due)} <small style="font-size:10px;color:var(--dim)">ج</small></div>
+        <span class="chip ${ST_CLASS[o.status]||''}" style="margin-top:4px">${esc(o.status)}</span>
+      </div>
+      <span class="chev">›</span>
+    </div>`}).join('') : `<div class="empty">مفيش طلبات في الفلتر ده</div>`}`;
 }
 function dropPending(i){ S.pending.splice(i,1); save(); render(); }
 function reviewPending(i){
