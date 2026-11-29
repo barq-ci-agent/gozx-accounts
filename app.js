@@ -32,8 +32,26 @@ const CITY2GOV = {
 const STATUSES = ['جديد','مؤكد','اتشحن','تم التسليم','مرتجع','ملغي'];
 const ST_CLASS = {'جديد':'st-new','مؤكد':'st-new','اتشحن':'st-ship','تم التسليم':'st-done','مرتجع':'st-back','ملغي':'st-cancel'};
 
+const ZONES = {
+  A:['القاهرة','الجيزة','القليوبية'],
+  B:['الإسكندرية','الغربية','الدقهلية','الشرقية','المنوفية','البحيرة','كفر الشيخ','دمياط'],
+  C:['بورسعيد','الإسماعيلية','السويس'],
+  D:['الفيوم','بني سويف','المنيا'],
+  E:['أسيوط','سوهاج','قنا','الأقصر','أسوان'],
+  F:['البحر الأحمر','مطروح','شمال سيناء','جنوب سيناء','الوادي الجديد']
+};
+// أسعار وصلها (أفراد/تعاقدات) من طنطا (الغربية - الدلتا)، الوزنة الأولى 2 كجم، قبل الضريبة
+const ORIGIN_ROW = {A:65, B:65, C:75, D:90, E:105, F:110};
+const SAME_GOV = 55;
+function buildShipping(){
+  const out = {};
+  for(const g of GOVS) out[g] = 70;
+  for(const [z, list] of Object.entries(ZONES)) for(const g of list) out[g] = ORIGIN_ROW[z];
+  return out;
+}
+
 const DEFAULTS = {
-  shippingByGov: Object.fromEntries(GOVS.map(g=>[g,70])),
+  shippingByGov: buildShipping(),
   vat: 14,            // % on shipping (0 = off)
   codFee: 5,          // EGP deducted per collected COD
   costPerPiece: 0,    // wholesale cost per hoodie
@@ -85,7 +103,7 @@ function nextSerial(){
 function n(v){ const x = parseFloat(String(v==null?'':v).replace(/[^\d.\-]/g,'')); return isFinite(x)?x:0; }
 function money(v){ return n(v).toLocaleString('en-US',{maximumFractionDigits:2}); }
 function shippingFor(gov){
-  const base = n(S.settings.shippingByGov[gov] ?? 70);
+  const base = norm(gov)===norm('الغربية') ? SAME_GOV : n(S.settings.shippingByGov[gov] ?? 70);
   const vat = n(S.settings.vat);
   return Math.round(base*(1+vat/100)*100)/100;
 }
