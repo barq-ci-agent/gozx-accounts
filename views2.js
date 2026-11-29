@@ -53,10 +53,10 @@ const WA_GOV = {
   'NEW VALLEY':'الوادي الجديد','MATROUH':'مطروح','ALEXANDRIA':'الإسكندرية','ALEX':'الإسكندرية'
 };
 function waMapHeader2(row){
-  const map = {}, cells = row.map(c=>norm(String(c||'')).replace(/\s+/g,''));
+  const map = {}, cells = row.map(c=>norm(String(c||'')).toLowerCase().replace(/\s+/g,''));
   // pass 1: exact header match
   for(const [key,words] of WA_KEYS2){
-    for(const w of words){ const t = norm(w).replace(/\s+/g,'');
+    for(const w of words){ const t = norm(w).toLowerCase().replace(/\s+/g,'');
       const i = cells.findIndex(c=>c===t);
       if(i>=0){ map[key]=i; break; }
     }
@@ -64,7 +64,7 @@ function waMapHeader2(row){
   // pass 2: contains
   for(const [key,words] of WA_KEYS2){
     if(map[key]!=null) continue;
-    for(const w of words){ const t = norm(w).replace(/\s+/g,'');
+    for(const w of words){ const t = norm(w).toLowerCase().replace(/\s+/g,'');
       const i = cells.findIndex(c=>c && c.includes(t));
       if(i>=0){ map[key]=i; break; }
     }
