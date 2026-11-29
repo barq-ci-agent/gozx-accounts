@@ -130,17 +130,20 @@ function waResult(r){
       <div class="kpi"><div class="lbl">حالات هتتغير</div><div class="val">${changes.length}</div></div>
     </div>
     <div class="sep"></div>
-    <div style="max-height:320px;overflow:auto">
-      <table><thead><tr><th>العميل</th><th>المبلغ</th><th>حالة الشيت</th><th>الطلب</th></tr></thead><tbody>
+    <div style="max-height:340px;overflow:auto">
       ${r.items.map(x=>{
         const o = S.orders.find(o=>o.id===x.orderId);
-        return `<tr>
-          <td>${esc(x.name||'—')}<div class="hint mono">${esc(x.phone||'')}</div></td>
-          <td class="mono">${x.amount?money(x.amount):'—'}</td>
-          <td>${x.status?`<span class="chip ${ST_CLASS[x.status]||''}">${x.status}</span>`:'<span class="hint">—</span>'}</td>
-          <td>${o?`#${esc(o.serial)} <span class="hint">${esc(o.status)}</span>`:'<span class="bad-t">مش متطابق</span>'}</td>
-        </tr>`}).join('')}
-      </tbody></table>
+        return `<div class="row" style="justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);gap:8px">
+          <div style="min-width:0;flex:1">
+            <div style="font-weight:600;font-size:13.5px">${esc(x.name||'—')}</div>
+            <div class="hint mono" style="font-size:11.5px">${esc(x.phone||'')}</div>
+            <div class="hint" style="font-size:11.5px">${o?('طلب #'+esc(o.serial)+' · '+esc(o.status)):'<span class="bad-t">مش متطابق</span>'}</div>
+          </div>
+          <div style="text-align:left">
+            <div class="mono" style="font-weight:700">${x.amount?money(x.amount):'—'}</div>
+            ${x.status?`<span class="chip ${ST_CLASS[x.status]||''}" style="margin-top:4px">${x.status}</span>`:''}
+          </div>
+        </div>`}).join('')}
     </div>
     <div class="row" style="margin-top:12px">
       <button class="btn-acc" style="flex:1" onclick="waApply()">طبّق التحديثات</button>
