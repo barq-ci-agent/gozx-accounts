@@ -33,28 +33,176 @@ function waStatus(s){
 }
 function digits(s){ return String(s||'').replace(/\D/g,''); }
 
+/* ---------- Wassalha (Egypt Post) packages sheet import ---------- */
+const WA_KEYS2 = [
+  ['tracking',['barecode','bare code','barcode','tracking','reference number','رقم الشحنة','رقم الشحنه','كود الشحنة','باركود','رقم التحويل']],
+  ['phone',['رقم الهاتف','موبايل','هاتف','تليفون','جوال','phone','mobile','رقم الموبايل','رقم العميل']],
+  ['name',['customer name','اسم العميل','أسم العميل','المستلم','المرسل اليه','name']],
+  ['gov',['city','governorate','المدينة','مدينه','محافظ']],
+  ['address',['address','العنوان','عنوان','الشارع']],
+  ['amount',['cod value','cod','التحصيل','المبلغ','قيمة','قيمه','amount','اجمالي','إجمالي','مطلوب']],
+  ['shipping',['shipping fees','shipping fee','الشحن','مصاريف الشحن']],
+  ['status',['status name','status','حالة','حاله']]
+];
+const WA_GOV = {
+  'CAIRO':'القاهرة','GIZA':'الجيزة','QALIUBIA':'القليوبية','QALYUBIA':'القليوبية','SHARKIA':'الشرقية',
+  'DAKAHLIA':'الدقهلية','GHARBIA':'الغربية','MONOFIA':'المنوفية','BEHERA':'البحيرة','KFS':'كفر الشيخ',
+  'DAMIETTA':'دمياط','PORTSAID':'بورسعيد','ISMAILIA':'الإسماعيلية','SUEZ':'السويس','NORTH SINAI':'شمال سيناء',
+  'SOUTH SINAI':'جنوب سيناء','RED SEA':'البحر الأحمر','FAYOUM':'الفيوم','BENI SUEF':'بني سويف','MINIA':'المنيا',
+  'ASSIUT':'أسيوط','ASYUT':'أسيوط','SOHAG':'سوهاج','QENA':'قنا','LUXOR':'الأقصر','ASWAN':'أسوان',
+  'NEW VALLEY':'الوادي الجديد','MATROUH':'مطروح','ALEXANDRIA':'الإسكندرية','ALEX':'الإسكندرية'
+};
+function waMapHeader2(row){
+  const map = {}, cells = row.map(c=>norm(String(c||'')).replace(/\s+/g,''));
+  // pass 1: exact header match
+  for(const [key,words] of WA_KEYS2){
+    for(const w of words){ const t = norm(w).replace(/\s+/g,'');
+      const i = cells.findIndex(c=>c===t);
+      if(i>=0){ map[key]=i; break; }
+    }
+  }
+  // pass 2: contains
+  for(const [key,words] of WA_KEYS2){
+    if(map[key]!=null) continue;
+    for(const w of words){ const t = norm(w).replace(/\s+/g,'');
+      const i = cells.findIndex(c=>c && c.includes(t));
+      if(i>=0){ map[key]=i; break; }
+    }
+  }
+  return map;
+}
+function waStatus2(s){
+  const t = norm(String(s||''));
+  if(/مرتجع|رفض|return|refus/.test(t)) return 'مرتجع';
+  if(/delivered|تسليم/.test(t)) return 'تم التسليم';
+  if(/cancel|ملغي/.test(t)) return 'ملغي';
+  if(/picked|out for|transit|شحن|توصيل|قيد/.test(t)) return 'اتشحن';
+  if(/ready|picking|created|جديد/.test(t)) return 'مؤكد';
+  return '';
+}
+function waRowsToOrders(rows){
+  rows = (rows||[]).filter(r=>r && r.some(c=>String(c==null?'':c).trim()!==''));
+  if(!rows.length) return {ok:false, msg:'مفيش صفوف'};
+  let hi = 0, best = null;
+  for(let i=0;i<Math.min(rows.length,15);i++){
+    const m = waMapHeader2(rows[i]);
+    if(m.phone!=null || m.tracking!=null){ hi=i; best=m; break; }
+  }
+  if(!best) return {ok:false, msg:'ماعرفتش ألاقي عمود الموبايل أو الباركود'};
+  const map = best;
+  const created = [], updated = [], skipped = [];
+  for(let i=hi+1;i<rows.length;i++){
+    const r = rows[i]||[];
+    const g = k => map[k]!=null ? String(r[map[k]]==null?'':r[map[k]]).trim() : '';
+    const phone = digits(g('phone')).replace(/^0020/,'').replace(/^20/,'0');
+    const tracking = g('tracking');
+    const name = g('name');
+    if(!phone && !tracking){ continue; }
+    if(phone && phone.length<10 && !tracking){ skipped.push(name||phone); continue; }
+    const amount = n(g('amount'));
+    const ship = n(g('shipping'));
+    const stRaw = g('status');
+    const st = waStatus2(stRaw);
+    const cityRaw = g('gov').toUpperCase();
+    let gov = WA_GOV[cityRaw] || '';
+    if(!gov){ const c2 = Object.keys(WA_GOV).find(k=>cityRaw.includes(k)); if(c2) gov = WA_GOV[c2]; }
+    if(!gov) gov = findGov(g('address')) || '';
+    let o = null;
+    if(phone) o = S.orders.find(x=>digits(x.phone).slice(-9)===phone.slice(-9));
+    if(!o && tracking) o = S.orders.find(x=>String(x.tracking||'')===tracking);
+    if(!o && name) o = S.orders.find(x=>norm(x.name)===norm(name) && !x.tracking);
+    if(o){
+      let ch = false;
+      if(tracking && tracking!==o.tracking){ o.tracking = tracking; ch = true; }
+      if(ship && n(o.shipping)!==ship){ o.shipping = ship; ch = true; }
+      if(amount && n(o.price)!==amount){ o.price = amount; o.codMode = true; ch = true; }
+      if(st && st!==o.status){ o.status = st; ch = true; }
+      if(gov && !o.gov){ o.gov = gov; ch = true; }
+      if(ch) updated.push(o.name||o.serial);
+      continue;
+    }
+    S.orders.push({
+      id: uid(), serial: nextSerial(), created: new Date().toISOString(),
+      name: name || ('عميل ' + (phone||tracking)), phone, gov,
+      address: g('address'), items: '', qty: 1,
+      price: amount, deposit: 0, shipping: ship, extraKg: 0, area: '',
+      status: st || 'مؤكد', notes: 'مستورد من شيت وصلها', photos: [],
+      tracking, codMode: true
+    });
+    created.push(name||phone);
+  }
+  save();
+  return {ok:true, created, updated, skipped, total: created.length+updated.length};
+}
+function waImportFile(inp){
+  const f = inp.files && inp.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = e=>{
+    try{
+      if(typeof XLSX==='undefined') return toast('مكتبة الإكسل ماحمّلتش، جرّب تحدّث الصفحة');
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+      const sh = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sh, {header:1, raw:false, defval:''});
+      const res = waRowsToOrders(rows);
+      if(!res.ok) return toast(res.msg);
+      S.waLast = res;
+      render();
+      toast('اتضاف '+res.created.length+' جديد واتحدّث '+res.updated.length);
+    }catch(err){ toast('مقرتش الملف: '+err.message); }
+  };
+  rd.readAsArrayBuffer(f);
+}
+function waPasteImport(){
+  const el = $('#waPaste'); if(!el) return;
+  const txt = el.value.trim(); if(!txt) return toast('الصق الصفوف الأول');
+  const rows = txt.split(/\n/).map(l=>l.split(/\t|,|;|\|/).map(x=>x.trim()));
+  const res = waRowsToOrders(rows);
+  if(!res.ok) return toast(res.msg);
+  S.waLast = res; render();
+  toast('اتضاف '+res.created.length+' جديد واتحدّث '+res.updated.length);
+}
+function waLastBox(){
+  const r = S.waLast; if(!r) return '';
+  return `<div class="card" style="border-color:var(--acc2)">
+    <h3 style="color:var(--acc)">آخر استيراد</h3>
+    <div class="grid g3">
+      <div class="kpi"><div class="lbl">طلبات جديدة</div><div class="val ok-t">${r.created.length}</div></div>
+      <div class="kpi"><div class="lbl">اتحدّثت</div><div class="val">${r.updated.length}</div></div>
+      <div class="kpi"><div class="lbl">اتخطّت</div><div class="val">${r.skipped.length}</div></div>
+    </div>
+    ${r.created.length?`<div class="hint" style="margin-top:8px">جديد: ${r.created.map(esc).join(' · ')}</div>`:''}
+  </div>`;
+}
+
+
 function vPost(){
   const r = S.recon;
   return `
   <div class="card">
-    <h3>تصدير شحنات البريد (وصلها)</h3>
+    <h3>استيراد شيت وصلها (Packages)</h3>
     <div class="hint" style="margin-bottom:10px">
-      البريد المصري ماعندهوش API عام للتجار، والطريقة الرسمية هي إنك تنزّل شيت
-      <b>Packages (N).xlsx</b> من بوابة وصلها. حمّله هنا والنظام هيطابق كل شحنة مع الطلب
-      ويحدّث الحالة والمبلغ المحصل لوحده.
+      نزّل <b>Packages (N).xlsx</b> من بوابة وصلها وارفعه هنا. النظام يعمل طلب لكل شحنة جديدة،
+      ويحدّث كود الشيبمنت والتحصيل والحالة للطلبات اللي عندك.
     </div>
-    <input type="file" id="waFile" accept=".xlsx,.xls,.csv" onchange="waLoad(this)">
+    <label class="imp" for="waFile">
+      <b>اضغط لاختيار الملف من الموبايل</b>
+      <div class="hint" style="margin-top:6px">xlsx / xls / csv</div>
+    </label>
+    <input type="file" id="waFile" accept=".xlsx,.xls,.csv" onchange="waImportFile(this)" style="display:none">
     <div class="sep"></div>
-    <div class="hint">أو الصق الصفوف من الإكسل هنا (Ctrl+V):</div>
+    <div class="hint">أو الصق الصفوف من الإكسل هنا:</div>
     <textarea id="waPaste" style="min-height:90px;margin-top:6px" placeholder="الاسم	الموبايل	المحافظة	المبلغ	الحالة"></textarea>
-    <button style="width:100%;margin-top:8px" onclick="waPasteParse()">حلّل الصفوف الملصوقة</button>
+    <button class="btn-acc" style="width:100%;margin-top:8px" onclick="waPasteImport()">استورد الصفوف الملصوقة</button>
+    <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="waPasteParse()">طابق بس من غير ما تضيف</button>
   </div>
+  ${waLastBox()}
   ${r?waResult(r):''}
   <div class="card">
     <h3>الملخص</h3>
     ${postSummary()}
   </div>`;
 }
+
 function postSummary(){
   const del = S.orders.filter(o=>o.status==='تم التسليم');
   const cash = del.reduce((a,o)=>a+(n(o.collected)||calc(o).due),0);
