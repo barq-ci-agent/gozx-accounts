@@ -50,6 +50,7 @@ const S = {
   filter: 'الكل',
   search: '',
   pending: [],      // telegram msgs waiting for review
+  photoBuf: [],     // photos waiting for an order message
   review: null
 };
 
@@ -65,11 +66,13 @@ function load(){
     S.settings.shippingByGov = Object.assign({}, DEFAULTS.shippingByGov, st.shippingByGov||{});
   }catch(e){}
   try{ S.pending = JSON.parse(localStorage.getItem('gozx_pending')||'[]'); }catch(e){}
+  try{ S.photoBuf = JSON.parse(localStorage.getItem('gozx_photobuf')||'[]'); }catch(e){}
 }
 function save(){
   localStorage.setItem('gozx_orders', JSON.stringify(S.orders));
   localStorage.setItem('gozx_settings', JSON.stringify(S.settings));
   localStorage.setItem('gozx_pending', JSON.stringify(S.pending));
+  localStorage.setItem('gozx_photobuf', JSON.stringify(S.photoBuf||[]));
 }
 function uid(){ return 'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function nextSerial(){
@@ -163,30 +166,64 @@ async function tg(method, params){
   if(!j.ok) throw new Error(j.description||'خطأ من تيليجرام');
   return j.result;
 }
+async function tgReply(chatId, text){
+  if(!chatId) return;
+  try{ await tg('sendMessage', {chat_id:chatId, text, disable_web_page_preview:true}); }catch(e){}
+}
+function botHelp(){
+  return 'أهلاً 👋\nابعتلي الطلب في رسالة واحدة كده:\n\nالاسم: ...\nالموبايل: 01xxxxxxxxx\nالعنوان: ...\nالمحافظة: ...\nالمقاس/الحروف: ...\nالسعر: ...\nعربون: ...\n\nوتقدر تبعت صور مع الرسالة.\nأوامر: /today ملخص اليوم · /list آخر الطلبات · «تم التسليم 12» لتحديث طلب';
+}
+function botToday(){
+  const d = new Date().toISOString().slice(0,10);
+  const t = S.orders.filter(o=>(o.created||'').slice(0,10)===d);
+  const tt = totals(t);
+  return '📊 النهارده: '+t.length+' طلب\nمبيعات: '+money(tt.sales)+' ج\nعربون: '+money(tt.deposits)+' ج\nمستحق عند البريد: '+money(tt.due)+' ج';
+}
+function botList(){
+  const l = [...S.orders].sort((a,b)=>n(b.serial)-n(a.serial)).slice(0,8);
+  if(!l.length) return 'مفيش طلبات لسه.';
+  return 'آخر الطلبات:\n'+l.map(o=>'#'+o.serial+' '+o.name+' — '+o.status+' — '+money(calc(o).due)+' ج').join('\n');
+}
 async function tgSync(){
   const tok = (S.settings.botToken||'').trim();
   if(!tok) return {added:0, skipped:true};
   const upd = await tg('getUpdates', {offset: (S.settings.botLastId||0)+1, limit:100, timeout:0, allowed_updates:['message']});
-  let added = 0;
+  let added = 0, handled = 0;
   for(const u of upd){
     S.settings.botLastId = Math.max(S.settings.botLastId||0, u.update_id);
     const m = u.message; if(!m) continue;
-    if(m.text && /^\/(start|help|ابدأ|مساعده)/i.test(m.text.trim())) continue;
-    const parsed = parseOrder(m.text||m.caption||'');
-    parsed.photos = [];
+    const chatId = m.chat && m.chat.id;
+    const txt = (m.text||m.caption||'').trim();
+    const low = txt.toLowerCase();
+    if(/^\/(start|help)|^ابدأ|^مساعده/.test(low)){ await tgReply(chatId, botHelp()); handled++; continue; }
+    if(/^\/(today|summary)|^اليوم$/.test(low)){ await tgReply(chatId, botToday()); handled++; continue; }
+    if(/^\/(list|orders)|^الطلبات$/.test(low)){ await tgReply(chatId, botList()); handled++; continue; }
+    const st = txt.match(/^(?:تم التسليم|اتسلم|تسليم|delivered)\s*#?(\d+)/i);
+    if(st){
+      const o = S.orders.find(x=>String(x.serial)===st[1]);
+      if(o){ o.status='تم التسليم'; if(!o.collected) o.collected = calc(o).due; save();
+        await tgReply(chatId, 'تم ✅ طلب #'+o.serial+' بقى «تم التسليم» — المحصل '+money(o.collected)+' ج'); }
+      else await tgReply(chatId, 'مفيش طلب رقم '+st[1]);
+      handled++; continue;
+    }
     if(m.photo && m.photo.length){
-      parsed.photos.push(m.photo[m.photo.length-1].file_id);
+      const fid = m.photo[m.photo.length-1].file_id;
+      if(!txt){ S.photoBuf = S.photoBuf||[]; S.photoBuf.push(fid); save();
+        await tgReply(chatId, 'وصلت الصورة ('+S.photoBuf.length+') — ابعت بيانات الطلب (اسم/موبايل/عنوان) في رسالة.');
+        handled++; continue; }
     }
+    const parsed = parseOrder(txt);
+    parsed.photos = [];
+    if(m.photo && m.photo.length) parsed.photos.push(m.photo[m.photo.length-1].file_id);
+    if(S.photoBuf && S.photoBuf.length){ parsed.photos = parsed.photos.concat(S.photoBuf); S.photoBuf = []; }
     parsed.tgDate = m.date? new Date(m.date*1000).toISOString() : new Date().toISOString();
-    parsed.chatId = m.chat && m.chat.id;
-    if(!parsed.phone && !parsed.name && !m.photo) continue;
+    parsed.chatId = chatId;
+    if(!parsed.phone && !parsed.name && !parsed.photos.length) continue;
     S.pending.unshift(parsed); added++;
-    if(parsed.chatId){
-      try{ await tg('sendMessage', {chat_id:parsed.chatId, text:'وصلني طلب جديد ✅\n'+(parsed.name?'الاسم: '+parsed.name+'\n':'')+(parsed.phone?'الموبايل: '+parsed.phone+'\n':'')+(parsed.gov?'المحافظة: '+parsed.gov+'\n':'')+(parsed.price?'السعر: '+parsed.price+' ج':'')+'\nافتح تطبيق حسابات GOZX وراجعه.'}); }catch(e){}
-    }
+    await tgReply(chatId, 'وصلني طلب جديد ✅\n'+(parsed.name?'الاسم: '+parsed.name+'\n':'')+(parsed.phone?'الموبايل: '+parsed.phone+'\n':'')+(parsed.gov?'المحافظة: '+parsed.gov+'\n':'')+(parsed.price?'السعر: '+parsed.price+' ج':'')+'\nافتح تطبيق حسابات GOZX وراجعه.');
   }
-  if(added) save();
-  return {added};
+  if(added || handled) save();
+  return {added, handled};
 }
 function tgPhotoUrl(fileId){ return 'https://api.telegram.org/file/bot'+(S.settings.botToken||'')+'/'+fileId; }
 async function tgFileUrl(fileId){
