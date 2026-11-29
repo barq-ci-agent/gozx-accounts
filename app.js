@@ -111,7 +111,7 @@ function shippingFor(gov, extraKg){
 }
 function calc(o){
   const price = n(o.price), dep = n(o.deposit), ship = n(o.shipping);
-  const due = price + ship - dep;
+  const due = price + (o.codMode?0:ship) - dep;
   const cost = n(S.settings.costPerPiece) * (n(o.qty)||1);
   const fee = (o.status==='تم التسليم' || o.collected)? n(S.settings.codFee) : 0;
   const profit = price - cost - fee;
