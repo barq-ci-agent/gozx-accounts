@@ -54,6 +54,7 @@ const DEFAULTS = {
   shippingByGov: buildShipping(),
   vat: 14,            // % on shipping (0 = off)
   codFee: 5,          // EGP deducted per collected COD
+  extraKgFee: 7,      // EGP per extra kg beyond the first 2 kg
   costPerPiece: 0,    // wholesale cost per hoodie
   defaultPrice: 1200, // pair price
   botToken: '',
@@ -102,10 +103,11 @@ function nextSerial(){
 /* ---------- money ---------- */
 function n(v){ const x = parseFloat(String(v==null?'':v).replace(/[^\d.\-]/g,'')); return isFinite(x)?x:0; }
 function money(v){ return n(v).toLocaleString('en-US',{maximumFractionDigits:2}); }
-function shippingFor(gov){
+function shippingFor(gov, extraKg){
   const base = norm(gov)===norm('الغربية') ? SAME_GOV : n(S.settings.shippingByGov[gov] ?? 70);
+  const extra = Math.max(0, n(extraKg)) * n(S.settings.extraKgFee ?? 7);
   const vat = n(S.settings.vat);
-  return Math.round(base*(1+vat/100)*100)/100;
+  return Math.round((base+extra)*(1+vat/100)*100)/100;
 }
 function calc(o){
   const price = n(o.price), dep = n(o.deposit), ship = n(o.shipping);
