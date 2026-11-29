@@ -181,6 +181,9 @@ async function tgSync(){
     parsed.chatId = m.chat && m.chat.id;
     if(!parsed.phone && !parsed.name && !m.photo) continue;
     S.pending.unshift(parsed); added++;
+    if(parsed.chatId){
+      try{ await tg('sendMessage', {chat_id:parsed.chatId, text:'وصلني طلب جديد ✅\n'+(parsed.name?'الاسم: '+parsed.name+'\n':'')+(parsed.phone?'الموبايل: '+parsed.phone+'\n':'')+(parsed.gov?'المحافظة: '+parsed.gov+'\n':'')+(parsed.price?'السعر: '+parsed.price+' ج':'')+'\nافتح تطبيق حسابات GOZX وراجعه.'}); }catch(e){}
+    }
   }
   if(added) save();
   return {added};
