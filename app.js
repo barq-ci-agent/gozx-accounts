@@ -135,18 +135,19 @@ function egForGov(gov){
 function egLookup(text){
   if(!EG || !EG.length) return null;
   const t = norm(text);
-  let best = null, len = 0;
+  let bc = null, lc = 0, bv = null, lv = 0;
   for(const [g, centers] of EG){
     for(const [c, vs] of centers){
       const nc = norm(c);
-      if(nc.length > 2 && t.includes(nc) && nc.length > len){ best = {gov:g, center:c}; len = nc.length; }
+      if(nc.length > 2 && t.includes(nc) && nc.length > lc){ bc = {gov:g, center:c}; lc = nc.length; }
       for(const v of vs){
         const nv = norm(v);
-        if(nv.length > 3 && t.includes(nv) && nv.length > len){ best = {gov:g, center:c, village:v}; len = nv.length; }
+        if(nv.length > 3 && t.includes(nv) && nv.length > lv){ bv = {gov:g, center:c, village:v}; lv = nv.length; }
       }
     }
   }
-  return best;
+  if(bv && lv > lc + 3) return bv;
+  return bc || bv;
 }
 
 /* ---------- parsing an order message ---------- */
