@@ -552,7 +552,8 @@ function vAccounts(){
       <h3 style="margin:0">بعد خصم الشحن كمان</h3>
       <b class="${net-ship>=0?'ok-t':'bad-t'}">${money(net-ship)} ج</b>
     </div>
-    <div class="hint" style="margin-top:6px">${rows.length} طلب · ${delivered} منهم متسلم · خصم 5 ج على كل تحصيل بس</div>
+    <div class="hint" style="margin-top:6px">${rows.length} طلب · ${delivered} منهم متسلم · خصم ${money(S.settings.codFee)} ج على كل تحصيل بس</div>
+    <div class="hint" style="margin-top:4px">لو كل الطلبات دي اتحصّلت: خصم ${money(S.settings.codFee*rows.filter(r=>r.c>0).length)} ج · صافي ${money(cod - n(S.settings.codFee)*rows.filter(r=>r.c>0).length)} ج · بعد الشحن ${money(cod - n(S.settings.codFee)*rows.filter(r=>r.c>0).length - ship)} ج</div>
   </div>
   ${dupBox()}
   <div class="card" style="padding:12px">
