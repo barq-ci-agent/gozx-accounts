@@ -553,7 +553,7 @@ function vAccounts(){
   for(const o of list){
     const c = codOf(o); if(c<=0 && !n(o.shipping)) continue;
     const done = o.status==='تم التسليم' || !!o.collected;
-    const fee = done && c>0 ? n(S.settings.codFee) : 0;
+    const fee = feeOf(o);
     cod += c; fees += fee; ship += n(o.shipping); if(done) delivered++;
     rows.push({o, c, fee, done});
   }
