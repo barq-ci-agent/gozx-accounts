@@ -1,0 +1,194 @@
+/* GOZX accounts — core: storage, settings, math, parsing, telegram */
+'use strict';
+
+const GOVS = ['القاهرة','الجيزة','القليوبية','الشرقية','الدقهلية','الغربية','المنوفية','البحيرة','كفر الشيخ','دمياط','بورسعيد','الإسماعيلية','السويس','شمال سيناء','جنوب سيناء','البحر الأحمر','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','الوادي الجديد','مطروح','الإسكندرية'];
+const CITY2GOV = {
+  'طنطا':'الغربية','المحلة':'الغربية','كفر الزيات':'الغربية','زفتى':'الغربية','السنطة':'الغربية','بسيون':'الغربية','قطور':'الغربية','سمنود':'الغربية',
+  'المنصورة':'الدقهلية','طلخا':'الدقهلية','ميت غمر':'الدقهلية','دكرنس':'الدقهلية','بلقاس':'الدقهلية','شربين':'الدقهلية','المنزلة':'الدقهلية','أجا':'الدقهلية','منية النصر':'الدقهلية',
+  'الزقازيق':'الشرقية','بلبيس':'الشرقية','منيا القمح':'الشرقية','أبو حماد':'الشرقية','فاقوس':'الشرقية','ههيا':'الشرقية','ديرب نجم':'الشرقية','كفر صقر':'الشرقية','الحسينية':'الشرقية','العاشر':'الشرقية','الصالحية':'الشرقية','أولاد صقر':'الشرقية','مشتول':'الشرقية','الإبراهيمية':'الشرقية','أبو كبير':'الشرقية',
+  'بنها':'القليوبية','شبرا الخيمة':'القليوبية','القناطر':'القليوبية','قليوب':'القليوبية','طوخ':'القليوبية','الخصوص':'القليوبية','كفر شكر':'القليوبية','شبين القناطر':'القليوبية',
+  'شبين الكوم':'المنوفية','منوف':'المنوفية','أشمون':'المنوفية','الباجور':'المنوفية','قويسنا':'المنوفية','تلا':'المنوفية','بركة السبع':'المنوفية','السادات':'المنوفية','سرس الليان':'المنوفية','الشهداء':'المنوفية',
+  'دمنهور':'البحيرة','كفر الدوار':'البحيرة','إيتاي البارود':'البحيرة','أبو المطامير':'البحيرة','رشيد':'البحيرة','إدكو':'البحيرة','المحمودية':'البحيرة','حوش عيسى':'البحيرة','الدلنجات':'البحيرة','وادي النطرون':'البحيرة','النوبارية':'البحيرة',
+  'كفر الشيخ':'كفر الشيخ','دسوق':'كفر الشيخ','فوه':'كفر الشيخ','مطوبس':'كفر الشيخ','بلطيم':'كفر الشيخ','سيدي سالم':'كفر الشيخ','قلين':'كفر الشيخ','الحامول':'كفر الشيخ','بيلا':'كفر الشيخ','الرياض':'كفر الشيخ','سيدي غازي':'كفر الشيخ',
+  'دمياط':'دمياط','رأس البر':'دمياط','فارسكور':'دمياط','كفر سعد':'دمياط','الزرقا':'دمياط','ميت أبو غالب':'دمياط',
+  'بورسعيد':'بورسعيد','بور فؤاد':'بورسعيد',
+  'الإسماعيلية':'الإسماعيلية','فايد':'الإسماعيلية','القنطرة':'الإسماعيلية','أبو صوير':'الإسماعيلية','التل الكبير':'الإسماعيلية',
+  'السويس':'السويس','الأربعين':'السويس','عتاقة':'السويس','فيصل':'السويس',
+  'الفيوم':'الفيوم','سنورس':'الفيوم','إطسا':'الفيوم','طامية':'الفيوم','أبشواي':'الفيوم','يوسف الصديق':'الفيوم','سنهور':'الفيوم',
+  'بني سويف':'بني سويف','الواسطى':'بني سويف','ناصر':'بني سويف','إهناسيا':'بني سويف','ببا':'بني سويف','الفشن':'بني سويف','سمسطا':'بني سويف',
+  'المنيا':'المنيا','ملوي':'المنيا','سمالوط':'المنيا','بني مزار':'المنيا','مطاي':'المنيا','أبو قرقاص':'المنيا','دير مواس':'المنيا','العدوة':'المنيا','مغاغة':'المنيا',
+  'أسيوط':'أسيوط','أبنوب':'أسيوط','الفتح':'أسيوط','منفلوط':'أسيوط','القوصية':'أسيوط','ديروط':'أسيوط','أبو تيج':'أسيوط','الغنايم':'أسيوط','ساحل سليم':'أسيوط','صدفا':'أسيوط',
+  'سوهاج':'سوهاج','طهطا':'سوهاج','طما':'سوهاج','المراغة':'سوهاج','المنشاة':'سوهاج','جرجا':'سوهاج','أخميم':'سوهاج','البلينا':'سوهاج','دار السلام':'سوهاج','ساقلتة':'سوهاج','جهينة':'سوهاج',
+  'قنا':'قنا','نجع حمادي':'قنا','دشنا':'قنا','قفط':'قنا','أبو تشت':'قنا','فرشوط':'قنا','الوقف':'قنا','قنا الجديدة':'قنا',
+  'الأقصر':'الأقصر','إسنا':'الأقصر','أرمنت':'الأقصر','البياضية':'الأقصر','الطود':'الأقصر','القرنة':'الأقصر','أرمنت الجديدة':'الأقصر',
+  'أسوان':'أسوان','كوم أمبو':'أسوان','إدفو':'أسوان','دراو':'أسوان','نصر النوبة':'أسوان','أبو سمبل':'أسوان',
+  'الغردقة':'البحر الأحمر','سفاجا':'البحر الأحمر','القصير':'البحر الأحمر','مرسى علم':'البحر الأحمر','رأس غارب':'البحر الأحمر','الشلاتين':'البحر الأحمر','حلايب':'البحر الأحمر',
+  'مرسى مطروح':'مطروح','الحمام':'مطروح','العلمين':'مطروح','الضبعة':'مطروح','سيوة':'مطروح','سيدي براني':'مطروح','السلوم':'مطروح','النخيلة':'مطروح',
+  'العريش':'شمال سيناء','بئر العبد':'شمال سيناء','الشيخ زويد':'شمال سيناء','رفح':'شمال سيناء','الحسنة':'شمال سيناء','نخل':'شمال سيناء',
+  'شرم الشيخ':'جنوب سيناء','دهب':'جنوب سيناء','نويبع':'جنوب سيناء','طور سيناء':'جنوب سيناء','سانت كاترين':'جنوب سيناء','أبو رديس':'جنوب سيناء',
+  'الخارجة':'الوادي الجديد','الداخلة':'الوادي الجديد','فرافرة':'الوادي الجديد','باريس':'الوادي الجديد','بلاط':'الوادي الجديد',
+  'مدينة نصر':'القاهرة','المعادي':'القاهرة','حلوان':'القاهرة','مصر الجديدة':'القاهرة','شبرا':'القاهرة','العبور':'القليوبية','بدر':'القاهرة','الشيخ زايد':'الجيزة','6 أكتوبر':'الجيزة','حدائق أكتوبر':'الجيزة','أكتوبر':'الجيزة','الهرم':'الجيزة','فيصل الجيزة':'الجيزة','إمبابة':'الجيزة','العياط':'الجيزة','البدرشين':'الجيزة','الصف':'الجيزة','أطفيح':'الجيزة','كرداسة':'الجيزة','أوسيم':'الجيزة','منشأة القناطر':'الجيزة'
+};
+const STATUSES = ['جديد','مؤكد','اتشحن','تم التسليم','مرتجع','ملغي'];
+const ST_CLASS = {'جديد':'st-new','مؤكد':'st-new','اتشحن':'st-ship','تم التسليم':'st-done','مرتجع':'st-back','ملغي':'st-cancel'};
+
+const DEFAULTS = {
+  shippingByGov: Object.fromEntries(GOVS.map(g=>[g,70])),
+  vat: 14,            // % on shipping (0 = off)
+  codFee: 5,          // EGP deducted per collected COD
+  costPerPiece: 0,    // wholesale cost per hoodie
+  defaultPrice: 1200, // pair price
+  botToken: '',
+  botLastId: 0,
+  shopName: 'GOZX'
+};
+
+const S = {
+  orders: [],
+  settings: JSON.parse(JSON.stringify(DEFAULTS)),
+  view: 'home',
+  filter: 'الكل',
+  search: '',
+  pending: [],      // telegram msgs waiting for review
+  review: null
+};
+
+/* ---------- storage ---------- */
+function load(){
+  try{
+    const o = JSON.parse(localStorage.getItem('gozx_orders')||'[]');
+    if(Array.isArray(o)) S.orders = o;
+  }catch(e){}
+  try{
+    const st = JSON.parse(localStorage.getItem('gozx_settings')||'{}');
+    S.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), st);
+    S.settings.shippingByGov = Object.assign({}, DEFAULTS.shippingByGov, st.shippingByGov||{});
+  }catch(e){}
+  try{ S.pending = JSON.parse(localStorage.getItem('gozx_pending')||'[]'); }catch(e){}
+}
+function save(){
+  localStorage.setItem('gozx_orders', JSON.stringify(S.orders));
+  localStorage.setItem('gozx_settings', JSON.stringify(S.settings));
+  localStorage.setItem('gozx_pending', JSON.stringify(S.pending));
+}
+function uid(){ return 'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function nextSerial(){
+  const nums = S.orders.map(o=>parseInt(String(o.serial||'').replace(/\D/g,''))||0);
+  return (nums.length?Math.max(...nums):0)+1;
+}
+
+/* ---------- money ---------- */
+function n(v){ const x = parseFloat(String(v==null?'':v).replace(/[^\d.\-]/g,'')); return isFinite(x)?x:0; }
+function money(v){ return n(v).toLocaleString('en-US',{maximumFractionDigits:2}); }
+function shippingFor(gov){
+  const base = n(S.settings.shippingByGov[gov] ?? 70);
+  const vat = n(S.settings.vat);
+  return Math.round(base*(1+vat/100)*100)/100;
+}
+function calc(o){
+  const price = n(o.price), dep = n(o.deposit), ship = n(o.shipping);
+  const due = price + ship - dep;
+  const cost = n(S.settings.costPerPiece) * (n(o.qty)||1);
+  const fee = (o.status==='تم التسليم' || o.collected)? n(S.settings.codFee) : 0;
+  const profit = price - cost - fee;
+  return {due, profit, cost, fee};
+}
+
+/* ---------- parsing an order message ---------- */
+function norm(s){ return (s||'').replace(/[إأآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ـ/g,'').replace(/\s+/g,' ').trim(); }
+function findGov(text){
+  const t = norm(text);
+  for(const g of GOVS){ if(t.includes(norm(g))) return g; }
+  let best=null, bestLen=0;
+  for(const [city,g] of Object.entries(CITY2GOV)){
+    const c = norm(city);
+    if(c.length>bestLen && t.includes(c)){ best=g; bestLen=c.length; }
+  }
+  return best;
+}
+function parseOrder(text){
+  const raw = String(text||'');
+  const lines = raw.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  const flat = raw.replace(/\n/g,' | ');
+  const out = {name:'', phone:'', gov:'', address:'', qty:'', items:'', price:'', deposit:'', notes:'', raw};
+
+  const ph = raw.match(/(?:\+?20|0020)?\s*0?1[0125][\s\-]?\d{4}[\s\-]?\d{4}/);
+  if(ph) out.phone = ph[0].replace(/[^\d]/g,'').replace(/^0020/,'0').replace(/^20/,'0').replace(/^1/,'01');
+
+  out.gov = findGov(raw) || '';
+
+  const named = raw.match(/(?:الاسم|اسم العميل|اسم)\s*[:：\-]?\s*([^\n|]+)/);
+  if(named && named[1] && named[1].trim().length>1) out.name = named[1].trim();
+  if(!out.name){
+    for(const l of lines){
+      const c = l.replace(/[:：\-]/g,' ').trim();
+      if(!c || /\d/.test(c)) continue;
+      if(norm(c).startsWith('اسم')||norm(c).startsWith('العنوان')||norm(c).startsWith('المحافظه')||norm(c).startsWith('مقاس')) continue;
+      if(findGov(c) && norm(c).length<20) continue;
+      if(c.split(' ').length<=5){ out.name = c; break; }
+    }
+  }
+  const addr = raw.match(/(?:العنوان|عنوان)\s*[:：\-]?\s*([^\n]+)/);
+  if(addr) out.address = addr[1].trim();
+  if(!out.address){
+    const l = lines.find(x=>/(شارع|عماره|عمارة|بجوار|امام|أمام|خلف|ميدان|حي |قرية|قريه|مركز|كفر|عزبة|عزبه|برج|الدور|شقه|شقة)/.test(x));
+    if(l) out.address = l.trim();
+  }
+  const sizes = (raw.match(/\b(XXL|XL|L|M|S)\b/gi)||[]).map(x=>x.toUpperCase());
+  const qty = raw.match(/(\d+)\s*(?:قطعه|قطعة|قطع|هودي|هوديه|هودية|طقم|اطقم|أطقم)/);
+  if(qty) out.qty = qty[1];
+  if(sizes.length) out.items = 'مقاسات: '+[...new Set(sizes)].join(' / ');
+  const letters = raw.match(/(?:حروف|الحروف|اسم مطبوع|الكتابه|الكتابة)\s*[:：\-]?\s*([^\n|]+)/);
+  if(letters) out.items = (out.items?out.items+' — ':'')+'حروف: '+letters[1].trim();
+
+  const pm = raw.match(/(\d[\d,\.]{2,6})\s*(?:جنيه|ج\.م|ج\.م\.|EGP|egp|ج)/);
+  if(pm) out.price = String(n(pm[1]));
+  const dep = raw.match(/(?:عربون|مقدم|دفع|مدفوع)\s*[:：\-]?\s*(\d[\d,\.]{0,6})/);
+  if(dep) out.deposit = String(n(dep[1]));
+  if(!out.price){
+    const big = (raw.match(/\b\d{3,5}\b/g)||[]).map(Number).filter(x=>x>=100);
+    if(big.length) out.price = String(Math.max(...big));
+  }
+  return out;
+}
+
+/* ---------- telegram ---------- */
+async function tg(method, params){
+  const tok = (S.settings.botToken||'').trim();
+  if(!tok) throw new Error('مفيش توكن بوت');
+  const r = await fetch('https://api.telegram.org/bot'+tok+'/'+method, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(params||{})
+  });
+  const j = await r.json();
+  if(!j.ok) throw new Error(j.description||'خطأ من تيليجرام');
+  return j.result;
+}
+async function tgSync(){
+  const tok = (S.settings.botToken||'').trim();
+  if(!tok) return {added:0, skipped:true};
+  const upd = await tg('getUpdates', {offset: (S.settings.botLastId||0)+1, limit:100, timeout:0, allowed_updates:['message']});
+  let added = 0;
+  for(const u of upd){
+    S.settings.botLastId = Math.max(S.settings.botLastId||0, u.update_id);
+    const m = u.message; if(!m) continue;
+    if(m.text && /^\/(start|help|ابدأ|مساعده)/i.test(m.text.trim())) continue;
+    const parsed = parseOrder(m.text||m.caption||'');
+    parsed.photos = [];
+    if(m.photo && m.photo.length){
+      parsed.photos.push(m.photo[m.photo.length-1].file_id);
+    }
+    parsed.tgDate = m.date? new Date(m.date*1000).toISOString() : new Date().toISOString();
+    parsed.chatId = m.chat && m.chat.id;
+    if(!parsed.phone && !parsed.name && !m.photo) continue;
+    S.pending.unshift(parsed); added++;
+  }
+  if(added) save();
+  return {added};
+}
+function tgPhotoUrl(fileId){ return 'https://api.telegram.org/file/bot'+(S.settings.botToken||'')+'/'+fileId; }
+async function tgFileUrl(fileId){
+  try{
+    const f = await tg('getFile', {file_id:fileId});
+    return 'https://api.telegram.org/file/bot'+(S.settings.botToken||'')+'/'+f.file_path;
+  }catch(e){ return ''; }
+}
