@@ -120,10 +120,26 @@ function calc(o){
 
 
 /* ---------- Egypt divisions (gov → centers → villages) ---------- */
-let EG = null;
+let EG = null, EGIDX = null;
+function egStrip(s){
+  return norm(s).replace(/^(مركز|قسم|مدينه|حي|شياخه|وحده محليه)\s+/, '');
+}
+function buildEgIdx(){
+  EGIDX = [];
+  for(const [g, centers] of (EG||[])){
+    for(const [c, vs] of centers){
+      const cn = egStrip(c);
+      if(cn.length > 2) EGIDX.push({n:cn, gov:g, center:c, kind:'c'});
+      for(const v of vs){
+        const vn = egStrip(v);
+        if(vn.length > 2) EGIDX.push({n:vn, gov:g, center:c, kind:'v'});
+      }
+    }
+  }
+}
 async function loadEG(){
   if(EG) return EG;
-  try{ const r = await fetch('data/eg-divisions.min.json', {cache:'force-cache'}); EG = await r.json(); }
+  try{ const r = await fetch('data/eg-divisions.min.json', {cache:'force-cache'}); EG = await r.json(); buildEgIdx(); }
   catch(e){ EG = []; }
   return EG;
 }
@@ -134,17 +150,14 @@ function egForGov(gov){
 }
 function egLookup(text){
   if(!EG || !EG.length) return null;
-  const t = norm(text);
+  if(!EGIDX) buildEgIdx();
+  const t = ' ' + norm(text) + ' ';
   let bc = null, lc = 0, bv = null, lv = 0;
-  for(const [g, centers] of EG){
-    for(const [c, vs] of centers){
-      const nc = norm(c);
-      if(nc.length > 2 && t.includes(nc) && nc.length > lc){ bc = {gov:g, center:c}; lc = nc.length; }
-      for(const v of vs){
-        const nv = norm(v);
-        if(nv.length > 3 && t.includes(nv) && nv.length > lv){ bv = {gov:g, center:c, village:v}; lv = nv.length; }
-      }
-    }
+  for(const e of EGIDX){
+    if(e.n.length < 3) continue;
+    if(!t.includes(' ' + e.n + ' ')) continue;
+    if(e.kind === 'c'){ if(e.n.length > lc){ bc = e; lc = e.n.length; } }
+    else if(e.n.length > lv){ bv = e; lv = e.n.length; }
   }
   if(bv && lv > lc + 3) return bv;
   return bc || bv;
