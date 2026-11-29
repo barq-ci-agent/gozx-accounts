@@ -336,6 +336,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   load();
   const v = location.hash.replace('#','');
   if(['home','new','orders','post','set'].includes(v)) S.view=v;
+  loadEG().then(()=>{ if(S.view==='new') render(); });
   render();
   if(apiOn()){ apiPull().then(()=>render()).catch(()=>{}); }
   if(S.settings.botToken){ tgSync().then(r=>{ if(r.added) render(); }).catch(()=>{}); }
