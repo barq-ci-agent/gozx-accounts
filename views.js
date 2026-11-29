@@ -273,6 +273,10 @@ async function openOrder(id){
       <div><div class="hint">الشحن</div><b>${money(o.shipping)} ج</b></div>
       <div><div class="hint">المتبقي</div><b class="ok-t">${money(c.due)} ج</b></div>
     </div>
+    <div class="row" style="margin-top:10px;gap:8px">
+      ${waBtn(o,'رسالة جاهزة')}
+      ${o.phone?`<a class="btn-sm" href="tel:${esc(o.phone)}" style="text-decoration:none;color:var(--txt);display:inline-flex;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:11px;font-size:13px">اتصال</a>`:''}
+    </div>
     <div class="field" style="margin-top:10px"><label>القطع</label><div>${esc(o.items||'—')}</div></div>
     ${o.notes?`<div class="field"><label>ملاحظات</label><div class="hint">${esc(o.notes)}</div></div>`:''}
     <div class="sep"></div>
