@@ -228,6 +228,7 @@ function vSet(){
     </div>
     <div class="field"><label>توكن البوت</label>
       <input id="s_tok" value="${esc(S.settings.botToken)}" placeholder="123456:AAH..." dir="ltr"></div>
+    ${S.settings.botUsername?`<div class="hint" style="margin-bottom:8px">البوت المتصل: <b dir="ltr">@${esc(S.settings.botUsername)}</b></div>`:''}
     <div class="row">
       <button class="btn-acc" style="flex:1" onclick="saveTok()">حفظ التوكن</button>
       <button onclick="syncNow()">زامن دلوقتي</button>
@@ -272,6 +273,8 @@ async function saveTok(){
   save();
   try{
     const me = await tg('getMe', {});
+    S.settings.botUsername = me.username||me.first_name||'';
+    save();
     toast('البوت شغال: @'+(me.username||me.first_name));
     syncNow();
   }catch(e){ toast('اتحفظ، بس التوكن مش مظبوط: '+e.message); }
