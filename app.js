@@ -73,6 +73,7 @@ function save(){
   localStorage.setItem('gozx_settings', JSON.stringify(S.settings));
   localStorage.setItem('gozx_pending', JSON.stringify(S.pending));
   localStorage.setItem('gozx_photobuf', JSON.stringify(S.photoBuf||[]));
+  if(typeof apiOn === 'function' && apiOn()) apiPush();
 }
 function uid(){ return 'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function nextSerial(){
@@ -231,4 +232,31 @@ async function tgFileUrl(fileId){
     const f = await tg('getFile', {file_id:fileId});
     return 'https://api.telegram.org/file/bot'+(S.settings.botToken||'')+'/'+f.file_path;
   }catch(e){ return ''; }
+}
+
+/* ---------- optional cloud backend (Cloudflare Worker) ---------- */
+function apiOn(){ return !!(S.settings.apiUrl && S.settings.apiKey); }
+async function apiCall(method, body){
+  const base = String(S.settings.apiUrl||'').replace(/\/+$/,'');
+  const r = await fetch(base+'/api/orders', {
+    method, headers:{'Content-Type':'application/json','x-key':S.settings.apiKey},
+    body: body? JSON.stringify(body) : undefined
+  });
+  if(!r.ok) throw new Error('API '+r.status);
+  return r.json();
+}
+let apiPushing = false;
+async function apiPush(){
+  if(!apiOn() || apiPushing) return;
+  apiPushing = true;
+  try{ await apiCall('POST', {action:'replace', orders:S.orders}); }catch(e){}
+  apiPushing = false;
+}
+async function apiPull(){
+  if(!apiOn()) return {ok:false};
+  const d = await apiCall('GET');
+  if(Array.isArray(d.orders) && d.orders.length) S.orders = d.orders;
+  if(d.cfg) S.settings = Object.assign(S.settings, d.cfg);
+  localStorage.setItem('gozx_orders', JSON.stringify(S.orders));
+  return {ok:true, count:S.orders.length};
 }
