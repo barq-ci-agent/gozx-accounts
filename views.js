@@ -87,6 +87,9 @@ function vNew(){
           ${GOVS.map(g=>`<option value="${g}">${g}</option>`).join('')}
         </select></div>
     </div>
+    <div class="field"><label>المركز / القرية</label>
+      <input id="f_area" list="areaList" oninput="areaChanged()" placeholder="اكتب اسم المركز أو القرية">
+      <datalist id="areaList"></datalist></div>
     <div class="field"><label>العنوان بالتفصيل</label><textarea id="f_addr" placeholder="شارع / علامة مميزة"></textarea></div>
     <div class="grid g2">
       <div class="field"><label>القطع (مقاسات/حروف)</label><input id="f_items" placeholder="L / XL — حروف: ..."></div>
@@ -116,8 +119,21 @@ function vNew(){
     <button style="width:100%;margin-top:8px" onclick="parsePaste()">افهم الرسالة واملأ الفورم</button>
   </div>`;
 }
+function fillArea(gov){
+  const dl = document.getElementById('areaList'); if(!dl) return;
+  const centers = egForGov(gov);
+  const opts = [];
+  for(const c of centers){ opts.push(c[0]); for(const v of c[1]) opts.push(v); }
+  dl.innerHTML = opts.slice(0,1500).map(o=>'<option value="'+esc(o)+'"></option>').join('');
+}
+function areaChanged(){
+  const el = document.getElementById('f_area'); if(!el) return;
+  const m = egLookup(el.value);
+  if(m && m.gov){ const g = document.getElementById('f_gov'); if(g && g.value !== m.gov){ g.value = m.gov; updShip(); } }
+}
 function updShip(){
   const gov = $('#f_gov') ? $('#f_gov').value : '';
+  fillArea(gov);
   const shipEl = $('#f_ship'); if(!shipEl) return;
   if(gov && !shipEl.dataset.manual) shipEl.value = shippingFor(gov, $('#f_extra') ? $('#f_extra').value : 0);
   const price=n($('#f_price')?.value), dep=n($('#f_dep')?.value), ship=n(shipEl.value);
@@ -146,7 +162,7 @@ function addOrder(obj){
     gov:$('#f_gov')?.value||'', address:$('#f_addr')?.value.trim()||'',
     items:$('#f_items')?.value.trim()||'', qty:n($('#f_qty')?.value)||1,
     price:n($('#f_price')?.value), deposit:n($('#f_dep')?.value),
-    shipping:n($('#f_ship')?.value), extraKg:n($('#f_extra')?.value), status:$('#f_status')?.value||'جديد',
+    shipping:n($('#f_ship')?.value), extraKg:n($('#f_extra')?.value), area:$('#f_area')?.value.trim()||'', status:$('#f_status')?.value||'جديد',
     notes:$('#f_notes')?.value.trim()||'', photos:[], tracking:''
   }, obj||{});
   S.orders.push(o); save();
