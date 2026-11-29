@@ -255,6 +255,16 @@ function vSet(){
     <button class="btn-acc" style="width:100%" onclick="saveCalc()">حفظ</button>
   </div>
   <div class="card">
+    <h3>مزامنة سحابية (اختياري)</h3>
+    <div class="hint" style="margin-bottom:8px">لو عندك سيرفر البوت شغّال (Worker)، حط اللينك والمفتاح هنا وهتتزامن الطلبات بين الموبايل والكمبيوتر ومع البوت.</div>
+    <div class="field"><label>لينك السيرفر</label><input id="s_api" dir="ltr" placeholder="https://xxxx.workers.dev" value="${esc(S.settings.apiUrl||'')}"></div>
+    <div class="field"><label>مفتاح التطبيق</label><input id="s_apikey" dir="ltr" value="${esc(S.settings.apiKey||'')}"></div>
+    <div class="row">
+      <button class="btn-acc" style="flex:1" onclick="saveApi()">حفظ ومزامنة</button>
+      <button onclick="testApi()">اختبار</button>
+    </div>
+  </div>
+  <div class="card">
     <h3>النسخ الاحتياطي</h3>
     <div class="hint" style="margin-bottom:8px">البيانات محفوظة على الجهاز ده. اعمل نسخة كل فترة، أو استرجعها على موبايل تاني.</div>
     <div class="row">
@@ -286,6 +296,19 @@ async function syncNow(){
     toast(r.skipped? 'حط التوكن الأول' : (r.added? 'وصل '+r.added+' رسالة جديدة':'مفيش جديد'));
   }catch(e){ toast('مشكلة: '+e.message); }
 }
+function saveApi(){
+  S.settings.apiUrl = $('#s_api').value.trim();
+  S.settings.apiKey = $('#s_apikey').value.trim();
+  save();
+  if(apiOn()){ apiPull().then(r=>{ render(); toast('اتزامن '+r.count+' طلب'); }).catch(e=>toast('مشكلة: '+e.message)); }
+  else toast('اتحفظ (المزامنة مقفولة)');
+}
+async function testApi(){
+  S.settings.apiUrl = $('#s_api').value.trim();
+  S.settings.apiKey = $('#s_apikey').value.trim();
+  try{ const d = await apiCall('GET'); toast('شغال ✅ ('+(d.orders||[]).length+' طلب على السيرفر)'); }
+  catch(e){ toast('مش راضي يتصل: '+e.message); }
+}
 function saveGovs(){
   document.querySelectorAll('.govIn').forEach(i=>{ S.settings.shippingByGov[i.dataset.gov] = n(i.value); });
   save(); toast('اتحفظت أسعار الشحن'); render();
@@ -314,6 +337,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   const v = location.hash.replace('#','');
   if(['home','new','orders','post','set'].includes(v)) S.view=v;
   render();
+  if(apiOn()){ apiPull().then(()=>render()).catch(()=>{}); }
   if(S.settings.botToken){ tgSync().then(r=>{ if(r.added) render(); }).catch(()=>{}); }
   setInterval(()=>{ if(S.settings.botToken) tgSync().then(r=>{ if(r.added) render(); }).catch(()=>{}); }, 45000);
 });
