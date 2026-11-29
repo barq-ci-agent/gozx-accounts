@@ -524,6 +524,27 @@ function waBtn(o, label){
     style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#25d366;color:#062b16;border:1px solid #25d366;font-weight:800;padding:8px 12px;border-radius:11px;font-size:13px">واتساب ${label||''}</a>`;
 }
 function codOf(o){ return o.codMode ? n(o.price) : Math.max(0, n(o.price) - n(o.deposit)); }
+function feeOf(o){ return codOf(o) > 0 ? n(S.settings.codFee) : 0; }
+function netOf(o){ return codOf(o) - feeOf(o); }
+function moneyLine(o){
+  return `<div class="mline">التحصيل ${money(codOf(o))} ج · <span class="f">خصم البريد ${money(feeOf(o))} ج</span> · شحن ${money(o.shipping)} ج · <b>يصلك ${money(netOf(o))} ج</b></div>`;
+}
+function moneyGrid(o){
+  return `<div class="mrow">
+    <div><span class="ml">التحصيل من العميل</span><b>${money(codOf(o))} ج</b></div>
+    <div><span class="ml">خصم البريد (${money(S.settings.codFee)} ج)</span><b class="bad-t">${money(feeOf(o))} ج</b></div>
+    <div><span class="ml">الشحن (عليك، مش متخصوم)</span><b>${money(o.shipping)} ج</b></div>
+    <div><span class="ml">الصافي اللي يوصلك</span><b class="ok-t">${money(netOf(o))} ج</b></div>
+  </div>`;
+}
+function accTotals(){
+  let cod=0, fee=0, ship=0, n2=0;
+  for(const o of S.orders){
+    const c = codOf(o); if(c<=0 && !n(o.shipping)) continue;
+    cod += c; fee += feeOf(o); ship += n(o.shipping); if(c>0) n2++;
+  }
+  return {cod, fee, ship, net: cod-fee, n: n2};
+}
 function vAccounts(){
   const f = S.accFilter || 'الكل';
   let list = [...S.orders].sort((a,b)=>n(a.serial)-n(b.serial));
@@ -542,39 +563,31 @@ function vAccounts(){
     ${['الكل','تم التسليم','اتشحن','مؤكد'].map(s=>`<button class="${f===s?'on':''}" onclick="S.accFilter='${s}';render()">${s}</button>`).join('')}
   </div>
   <div class="grid g2">
-    <div class="kpi"><div class="lbl">إجمالي التحصيل (COD)</div><div class="val">${money(cod)} <small>ج</small></div></div>
-    <div class="kpi"><div class="lbl">خصم البريد ${money(S.settings.codFee)} ج × ${rows.filter(r=>r.fee>0).length}</div><div class="val bad-t">${money(fees)} <small>ج</small></div></div>
-    <div class="kpi"><div class="lbl">الصافي المفروض يوصلك</div><div class="val ok-t">${money(net)} <small>ج</small></div></div>
-    <div class="kpi"><div class="lbl">الشحن (منفصل، مش متخصوم)</div><div class="val">${money(ship)} <small>ج</small></div></div>
+    <div class="kpi"><div class="mbig"><span class="ml">التحصيل من العملاء</span><span class="mv">${money(cod)} ج</span></div></div>
+    <div class="kpi"><div class="mbig"><span class="ml">خصم البريد (${money(S.settings.codFee)} ج × ${rows.filter(r=>r.c>0).length})</span><span class="mv bad-t">${money(fees)} ج</span></div></div>
+    <div class="kpi"><div class="mbig"><span class="ml">الشحن (عليك، مش متخصوم)</span><span class="mv">${money(ship)} ج</span></div></div>
+    <div class="kpi"><div class="mbig"><span class="ml">الصافي اللي يوصلك</span><span class="mv ok-t">${money(net)} ج</span></div></div>
   </div>
-  <div class="card" style="margin-top:10px">
+  <div class="card" style="margin-top:10px;padding:12px 14px">
     <div class="row" style="justify-content:space-between">
-      <h3 style="margin:0">بعد خصم الشحن كمان</h3>
-      <b class="${net-ship>=0?'ok-t':'bad-t'}">${money(net-ship)} ج</b>
+      <span class="hint">بعد ما تشيل الشحن كمان</span>
+      <b class="${net-ship>=0?'ok-t':'bad-t'}" style="font-size:16px">${money(net-ship)} ج</b>
     </div>
-    <div class="hint" style="margin-top:6px">${rows.length} طلب · ${delivered} منهم متسلم · خصم ${money(S.settings.codFee)} ج على كل تحصيل بس</div>
-    <div class="hint" style="margin-top:4px">لو كل الطلبات دي اتحصّلت: خصم ${money(S.settings.codFee*rows.filter(r=>r.c>0).length)} ج · صافي ${money(cod - n(S.settings.codFee)*rows.filter(r=>r.c>0).length)} ج · بعد الشحن ${money(cod - n(S.settings.codFee)*rows.filter(r=>r.c>0).length - ship)} ج</div>
   </div>
   ${dupBox()}
   <div class="card" style="padding:12px">
     <h3>كل طلب على حدة</h3>
     ${rows.length? rows.map(r=>`
-      <div style="padding:10px 0;border-bottom:1px solid var(--line)">
+      <div style="padding:11px 0;border-bottom:1px solid var(--line)">
         <div class="row" style="justify-content:space-between;gap:8px">
           <div style="min-width:0;flex:1">
-            <div style="font-weight:700;font-size:14px">${esc(r.o.name||'—')} <span class="hint">#${esc(r.o.serial)}</span></div>
+            <div style="font-weight:800;font-size:15px">${esc(r.o.name||'—')} <span class="hint">#${esc(r.o.serial)}</span></div>
             <div class="hint mono" dir="ltr" style="font-size:11.5px">${esc(r.o.tracking||'—')}</div>
           </div>
-          <div style="text-align:left">
-            <div class="mono" style="font-weight:800">${money(r.c)} ج</div>
-            <div class="hint" style="font-size:11px">خصم ${money(r.fee)} · صافي ${money(r.c-r.fee)}</div>
-          </div>
-        </div>
-        <div class="row" style="margin-top:8px;gap:6px">
           <span class="chip ${ST_CLASS[r.o.status]||''}">${esc(r.o.status)}</span>
-          <span class="chip">شحن ${money(r.o.shipping)} ج</span>
-          ${waBtn(r.o)}
         </div>
+        ${moneyGrid(r.o)}
+        <div class="row" style="margin-top:8px;gap:6px">${waBtn(r.o)}</div>
       </div>`).join('') : `<div class="empty">مفيش بيانات في الفلتر ده</div>`}
   </div>`;
 }
