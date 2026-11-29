@@ -472,21 +472,130 @@ function saveCalc(){
 /* ---------- router ---------- */
 function go(v){ S.view = v; location.hash = v; render(); window.scrollTo(0,0); }
 function render(){
-  const map = {home:vHome, new:vNew, orders:vOrders, post:vPost, set:vSet};
+  const map = {home:vHome, new:vNew, orders:vOrders, acc:vAccounts, post:vPost, set:vSet};
   const html = (map[S.view]||vHome)();
   $('#app').innerHTML = html;
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on', a.dataset.v===S.view));
-  $('#hdrSub').textContent = S.view==='home'?'حسابات الطلبات':S.view==='new'?'طلب جديد':S.view==='orders'?'الطلبات':S.view==='post'?'البريد المصري':'الإعدادات';
+  $('#hdrSub').textContent = S.view==='home'?'حسابات الطلبات':S.view==='new'?'طلب جديد':S.view==='orders'?'الطلبات':S.view==='acc'?'الحسابات':S.view==='post'?'البريد المصري':'الإعدادات';
   if(S.view==='new'){ const g=$('#f_gov'); if(g) g.dataset.x=1; updShip(); }
 }
 window.addEventListener('hashchange', ()=>{ const v=location.hash.replace('#',''); if(v && v!==S.view){ S.view=v; render(); }});
 document.addEventListener('DOMContentLoaded', ()=>{
   load();
   const v = location.hash.replace('#','');
-  if(['home','new','orders','post','set'].includes(v)) S.view=v;
+  if(['home','new','orders','acc','post','set'].includes(v)) S.view=v;
   loadEG().then(()=>{ if(S.view==='new') render(); });
   render();
   if(apiOn()){ apiPull().then(()=>render()).catch(()=>{}); }
   if(S.settings.botToken){ tgSync().then(r=>{ if(r.added) render(); }).catch(()=>{}); }
   setInterval(()=>{ if(S.settings.botToken) tgSync().then(r=>{ if(r.added) render(); }).catch(()=>{}); }, 45000);
 });
+
+
+/* ---------- accounts + WhatsApp click-to-send ---------- */
+function intlPhone(p){
+  let d = String(p||'').replace(/\D/g,'');
+  if(d.startsWith('0020')) d = d.slice(4);
+  else if(d.startsWith('20')) d = d.slice(2);
+  else if(d.startsWith('0')) d = d.slice(1);
+  return d.length>=9 ? '20'+d : '';
+}
+function waMsg(o){
+  const c = calc(o);
+  const lines = [];
+  lines.push('أهلاً ' + (o.name||'') + ' 👋');
+  lines.push('معاك Gozx (هوديز الأزواج).');
+  lines.push('طلبك #' + (o.serial||'') + (o.tracking ? ' — كود الشحنة ' + o.tracking : ''));
+  if(o.items) lines.push('الطلب: ' + o.items);
+  if(n(c.due)) lines.push('المطلوب عند الاستلام: ' + money(c.due) + ' ج');
+  if(o.address) lines.push('العنوان المسجل: ' + o.address + (o.gov? ' - ' + o.gov : ''));
+  lines.push('لو محتاج تعديل في المقاس أو العنوان قولّي قبل ما الشحنة تتحرك 🙏');
+  return lines.join('\n');
+}
+function waHref(o){
+  const p = intlPhone(o.phone);
+  if(!p) return '';
+  return 'https://wa.me/' + p + '?text=' + encodeURIComponent(waMsg(o));
+}
+function waBtn(o, label){
+  const href = waHref(o);
+  if(!href) return '';
+  return `<a class="btn-sm" href="${href}" target="_blank" rel="noopener"
+    style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#25d366;color:#062b16;border:1px solid #25d366;font-weight:800;padding:8px 12px;border-radius:11px;font-size:13px">واتساب ${label||''}</a>`;
+}
+function codOf(o){ return o.codMode ? n(o.price) : Math.max(0, n(o.price) - n(o.deposit)); }
+function vAccounts(){
+  const f = S.accFilter || 'الكل';
+  let list = [...S.orders].sort((a,b)=>n(a.serial)-n(b.serial));
+  if(f!=='الكل') list = list.filter(o=>o.status===f);
+  let cod=0, fees=0, ship=0, delivered=0, rows=[];
+  for(const o of list){
+    const c = codOf(o); if(c<=0 && !n(o.shipping)) continue;
+    const done = o.status==='تم التسليم' || !!o.collected;
+    const fee = done && c>0 ? n(S.settings.codFee) : 0;
+    cod += c; fees += fee; ship += n(o.shipping); if(done) delivered++;
+    rows.push({o, c, fee, done});
+  }
+  const net = cod - fees;
+  return `
+  <div class="tabs" style="margin-bottom:10px">
+    ${['الكل','تم التسليم','اتشحن','مؤكد'].map(s=>`<button class="${f===s?'on':''}" onclick="S.accFilter='${s}';render()">${s}</button>`).join('')}
+  </div>
+  <div class="grid g2">
+    <div class="kpi"><div class="lbl">إجمالي التحصيل (COD)</div><div class="val">${money(cod)} <small>ج</small></div></div>
+    <div class="kpi"><div class="lbl">خصم البريد ${money(S.settings.codFee)} ج × ${rows.filter(r=>r.fee>0).length}</div><div class="val bad-t">${money(fees)} <small>ج</small></div></div>
+    <div class="kpi"><div class="lbl">الصافي المفروض يوصلك</div><div class="val ok-t">${money(net)} <small>ج</small></div></div>
+    <div class="kpi"><div class="lbl">الشحن (منفصل، مش متخصوم)</div><div class="val">${money(ship)} <small>ج</small></div></div>
+  </div>
+  <div class="card" style="margin-top:10px">
+    <div class="row" style="justify-content:space-between">
+      <h3 style="margin:0">بعد خصم الشحن كمان</h3>
+      <b class="${net-ship>=0?'ok-t':'bad-t'}">${money(net-ship)} ج</b>
+    </div>
+    <div class="hint" style="margin-top:6px">${rows.length} طلب · ${delivered} منهم متسلم · خصم 5 ج على كل تحصيل بس</div>
+  </div>
+  ${dupBox()}
+  <div class="card" style="padding:12px">
+    <h3>كل طلب على حدة</h3>
+    ${rows.length? rows.map(r=>`
+      <div style="padding:10px 0;border-bottom:1px solid var(--line)">
+        <div class="row" style="justify-content:space-between;gap:8px">
+          <div style="min-width:0;flex:1">
+            <div style="font-weight:700;font-size:14px">${esc(r.o.name||'—')} <span class="hint">#${esc(r.o.serial)}</span></div>
+            <div class="hint mono" dir="ltr" style="font-size:11.5px">${esc(r.o.tracking||'—')}</div>
+          </div>
+          <div style="text-align:left">
+            <div class="mono" style="font-weight:800">${money(r.c)} ج</div>
+            <div class="hint" style="font-size:11px">خصم ${money(r.fee)} · صافي ${money(r.c-r.fee)}</div>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px;gap:6px">
+          <span class="chip ${ST_CLASS[r.o.status]||''}">${esc(r.o.status)}</span>
+          <span class="chip">شحن ${money(r.o.shipping)} ج</span>
+          ${waBtn(r.o)}
+        </div>
+      </div>`).join('') : `<div class="empty">مفيش بيانات في الفلتر ده</div>`}
+  </div>`;
+}
+function dupGroups(){
+  const g = {};
+  for(const o of S.orders){
+    const k = String(o.phone||'').replace(/\D/g,'').slice(-9);
+    if(k.length<9) continue;
+    (g[k] = g[k] || []).push(o);
+  }
+  return Object.entries(g).filter(([k,v])=>v.length>1).map(([k,v])=>({key:k, orders:v}));
+}
+function dupBox(){
+  const dups = dupGroups();
+  if(!dups.length) return '';
+  return `<div class="card" style="border-color:var(--warn)">
+    <h3 class="warn-t">نفس الرقم على أكتر من طلب (${dups.length})</h3>
+    ${dups.map(d=>`
+      <div style="padding:9px 0;border-bottom:1px solid var(--line)">
+        <div class="mono" style="font-weight:700;font-size:13.5px" dir="ltr">${esc(d.orders[0].phone)}</div>
+        <div class="hint" style="margin:3px 0 7px">${d.orders.map(o=>'#'+esc(o.serial)+' '+esc(o.name||'')).join(' · ')}</div>
+        <div class="row" style="gap:6px">${d.orders.map(o=>waBtn(o,'#'+esc(o.serial))).join('')}</div>
+      </div>`).join('')}
+  </div>`;
+}
