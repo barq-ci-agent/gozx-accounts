@@ -267,9 +267,14 @@ function vSet(){
     <div class="hint">GOZX Accounts · نسخة 1.0 · البيانات على جهازك مش على سيرفر.</div>
   </div>`;
 }
-function saveTok(){
+async function saveTok(){
   S.settings.botToken = $('#s_tok').value.trim();
-  save(); toast('اتحفظ التوكن');
+  save();
+  try{
+    const me = await tg('getMe', {});
+    toast('البوت شغال: @'+(me.username||me.first_name));
+    syncNow();
+  }catch(e){ toast('اتحفظ، بس التوكن مش مظبوط: '+e.message); }
 }
 async function syncNow(){
   try{
