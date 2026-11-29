@@ -118,6 +118,37 @@ function calc(o){
   return {due, profit, cost, fee};
 }
 
+
+/* ---------- Egypt divisions (gov → centers → villages) ---------- */
+let EG = null;
+async function loadEG(){
+  if(EG) return EG;
+  try{ const r = await fetch('data/eg-divisions.min.json', {cache:'force-cache'}); EG = await r.json(); }
+  catch(e){ EG = []; }
+  return EG;
+}
+function egForGov(gov){
+  if(!EG) return [];
+  const g = EG.find(x=>norm(x[0])===norm(gov));
+  return g ? g[1] : [];
+}
+function egLookup(text){
+  if(!EG || !EG.length) return null;
+  const t = norm(text);
+  let best = null, len = 0;
+  for(const [g, centers] of EG){
+    for(const [c, vs] of centers){
+      const nc = norm(c);
+      if(nc.length > 2 && t.includes(nc) && nc.length > len){ best = {gov:g, center:c}; len = nc.length; }
+      for(const v of vs){
+        const nv = norm(v);
+        if(nv.length > 3 && t.includes(nv) && nv.length > len){ best = {gov:g, center:c, village:v}; len = nv.length; }
+      }
+    }
+  }
+  return best;
+}
+
 /* ---------- parsing an order message ---------- */
 function norm(s){ return (s||'').replace(/[إأآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ـ/g,'').replace(/\s+/g,' ').trim(); }
 function findGov(text){
@@ -128,6 +159,8 @@ function findGov(text){
     const c = norm(city);
     if(c.length>bestLen && t.includes(c)){ best=g; bestLen=c.length; }
   }
+  const eg = egLookup(text);
+  if(eg && eg.gov && norm(eg.center||'').length > bestLen) return eg.gov;
   return best;
 }
 function parseOrder(text){
