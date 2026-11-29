@@ -1,0 +1,308 @@
+/* GOZX accounts — post (Wassalha), settings, export, router */
+'use strict';
+
+/* ---------- Egypt Post / Wassalha ---------- */
+const WA_KEYS = {
+  name:['اسم','العميل','customer','name','المرسل اليه','المستلم'],
+  phone:['موبايل','هاتف','تليفون','جوال','phone','mobile','رقم'],
+  gov:['محافظ','governorate','city','مدينة','المدينة'],
+  address:['عنوان','address','الشارع'],
+  amount:['المبلغ','cod','التحصيل','قيمة','amount','اجمالي','إجمالي'],
+  status:['حالة','status','الحالة'],
+  tracking:['باركود','كود','تتبع','barcode','tracking','رقم الشحنة','الشحنة']
+};
+function waMapHeader(row){
+  const map = {};
+  row.forEach((cell,idx)=>{
+    const c = norm(String(cell||''));
+    if(!c) return;
+    for(const [key,words] of Object.entries(WA_KEYS)){
+      if(map[key]!=null) continue;
+      if(words.some(w=>c.includes(norm(w)))) map[key]=idx;
+    }
+  });
+  return map;
+}
+function waStatus(s){
+  const t = norm(String(s||''));
+  if(/مرتجع|رفض|return|refus/.test(t)) return 'مرتجع';
+  if(/تسليم|تم التسليم|delivered/.test(t)) return 'تم التسليم';
+  if(/توصيل|خارج|out for|شحن|transit|قيد/.test(t)) return 'اتشحن';
+  if(/ملغي|cancel/.test(t)) return 'ملغي';
+  return '';
+}
+function digits(s){ return String(s||'').replace(/\D/g,''); }
+
+function vPost(){
+  const r = S.recon;
+  return `
+  <div class="card">
+    <h3>تصدير شحنات البريد (وصلها)</h3>
+    <div class="hint" style="margin-bottom:10px">
+      البريد المصري ماعندهوش API عام للتجار، والطريقة الرسمية هي إنك تنزّل شيت
+      <b>Packages (N).xlsx</b> من بوابة وصلها. حمّله هنا والنظام هيطابق كل شحنة مع الطلب
+      ويحدّث الحالة والمبلغ المحصل لوحده.
+    </div>
+    <input type="file" id="waFile" accept=".xlsx,.xls,.csv" onchange="waLoad(this)">
+    <div class="sep"></div>
+    <div class="hint">أو الصق الصفوف من الإكسل هنا (Ctrl+V):</div>
+    <textarea id="waPaste" style="min-height:90px;margin-top:6px" placeholder="الاسم	الموبايل	المحافظة	المبلغ	الحالة"></textarea>
+    <button style="width:100%;margin-top:8px" onclick="waPasteParse()">حلّل الصفوف الملصوقة</button>
+  </div>
+  ${r?waResult(r):''}
+  <div class="card">
+    <h3>الملخص</h3>
+    ${postSummary()}
+  </div>`;
+}
+function postSummary(){
+  const del = S.orders.filter(o=>o.status==='تم التسليم');
+  const cash = del.reduce((a,o)=>a+(n(o.collected)||calc(o).due),0);
+  const fees = del.length*n(S.settings.codFee);
+  const ship = del.reduce((a,o)=>a+n(o.shipping),0);
+  return `
+    <div class="grid g2">
+      <div class="kpi"><div class="lbl">شحنات تم تسليمها</div><div class="val">${del.length}</div></div>
+      <div class="kpi"><div class="lbl">إجمالي التحصيل</div><div class="val">${money(cash)} <small>ج</small></div></div>
+      <div class="kpi"><div class="lbl">خصم البريد (${money(S.settings.codFee)} ج × ${del.length})</div><div class="val bad-t">${money(fees)} <small>ج</small></div></div>
+      <div class="kpi"><div class="lbl">الصافي اللي المفروض يوصلك</div><div class="val ok-t">${money(cash-fees)} <small>ج</small></div></div>
+    </div>
+    <div class="hint" style="margin-top:8px">الشحن (${money(ship)} ج) بيتحسب لوحده ومش بيتخصم من التحصيل — زي ما قلت.</div>`;
+}
+function waLoad(inp){
+  const f = inp.files && inp.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = e=>{
+    try{
+      if(typeof XLSX==='undefined') return toast('مكتبة الإكسل ماحمّلتش، استخدم اللصق');
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+      const sh = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sh, {header:1, raw:false, defval:''});
+      waRows(rows);
+    }catch(err){ toast('مقدرتش أقرأ الملف: '+err.message); }
+  };
+  rd.readAsArrayBuffer(f);
+}
+function waPasteParse(){
+  const txt = $('#waPaste').value.trim();
+  if(!txt) return toast('الصق الصفوف الأول');
+  const rows = txt.split(/\n/).map(l=>l.split(/\t|,|;|\|/).map(x=>x.trim()));
+  waRows(rows);
+}
+function waRows(rows){
+  rows = rows.filter(r=>r && r.some(c=>String(c).trim()!==''));
+  if(!rows.length) return toast('مفيش صفوف');
+  let hi = 0;
+  for(let i=0;i<Math.min(rows.length,12);i++){
+    const m = waMapHeader(rows[i]);
+    if(m.name!=null || m.phone!=null){ hi=i; break; }
+  }
+  const map = waMapHeader(rows[hi]);
+  if(map.phone==null && map.name==null) return toast('ماعرفتش ألاقي أعمدة الاسم أو الموبايل');
+  const items = [];
+  for(let i=hi+1;i<rows.length;i++){
+    const r = rows[i];
+    const phone = map.phone!=null? digits(r[map.phone]) : '';
+    const name = map.name!=null? String(r[map.name]||'').trim() : '';
+    const amount = map.amount!=null? n(r[map.amount]) : 0;
+    const st = map.status!=null? waStatus(r[map.status]) : '';
+    const track = map.tracking!=null? String(r[map.tracking]||'').trim() : '';
+    if(!phone && !name) continue;
+    let match = null;
+    if(phone){ match = S.orders.find(o=>digits(o.phone).slice(-9)===phone.slice(-9)); }
+    if(!match && name){ match = S.orders.find(o=>norm(o.name)===norm(name)); }
+    items.push({phone,name,amount,status:st,tracking:track,orderId:match?match.id:null,
+      curStatus:match?match.status:''});
+  }
+  S.recon = {items, at:new Date().toISOString()};
+  render();
+  toast('اتطابق '+items.filter(x=>x.orderId).length+' من '+items.length);
+}
+function waResult(r){
+  const matched = r.items.filter(x=>x.orderId);
+  const changes = matched.filter(x=>x.status && x.status!==x.curStatus);
+  return `
+  <div class="card">
+    <h3>نتيجة المطابقة</h3>
+    <div class="grid g3">
+      <div class="kpi"><div class="lbl">صفوف في الشيت</div><div class="val">${r.items.length}</div></div>
+      <div class="kpi"><div class="lbl">اتطابقت مع طلبات</div><div class="val ok-t">${matched.length}</div></div>
+      <div class="kpi"><div class="lbl">حالات هتتغير</div><div class="val">${changes.length}</div></div>
+    </div>
+    <div class="sep"></div>
+    <div style="max-height:320px;overflow:auto">
+      <table><thead><tr><th>العميل</th><th>المبلغ</th><th>حالة الشيت</th><th>الطلب</th></tr></thead><tbody>
+      ${r.items.map(x=>{
+        const o = S.orders.find(o=>o.id===x.orderId);
+        return `<tr>
+          <td>${esc(x.name||'—')}<div class="hint mono">${esc(x.phone||'')}</div></td>
+          <td class="mono">${x.amount?money(x.amount):'—'}</td>
+          <td>${x.status?`<span class="chip ${ST_CLASS[x.status]||''}">${x.status}</span>`:'<span class="hint">—</span>'}</td>
+          <td>${o?`#${esc(o.serial)} <span class="hint">${esc(o.status)}</span>`:'<span class="bad-t">مش متطابق</span>'}</td>
+        </tr>`}).join('')}
+      </tbody></table>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn-acc" style="flex:1" onclick="waApply()">طبّق التحديثات</button>
+      <button onclick="S.recon=null;render()">إلغاء</button>
+    </div>
+  </div>`;
+}
+function waApply(){
+  const r = S.recon; if(!r) return;
+  let upd=0;
+  for(const x of r.items){
+    const o = S.orders.find(o=>o.id===x.orderId); if(!o) continue;
+    let ch=false;
+    if(x.status && x.status!==o.status){ o.status = x.status; ch=true; }
+    if(x.tracking && x.tracking!==o.tracking){ o.tracking = x.tracking; ch=true; }
+    if(x.status==='تم التسليم' && x.amount){ o.collected = x.amount; ch=true; }
+    if(ch) upd++;
+  }
+  save(); S.recon=null; render();
+  toast('اتحدث '+upd+' طلب من شيت البريد');
+}
+
+/* ---------- export / backup ---------- */
+function exportExcel(){
+  const rows = [['#','التاريخ','الاسم','الموبايل','المحافظة','العنوان','القطع','العدد','السعر','العربون','الشحن','المتبقي','الحالة','كود الشيبمنت','المحصل','ملاحظات']];
+  for(const o of [...S.orders].sort((a,b)=>n(a.serial)-n(b.serial))){
+    const c = calc(o);
+    rows.push([o.serial, (o.created||'').slice(0,10), o.name, o.phone, o.gov, o.address, o.items, o.qty,
+      n(o.price), n(o.deposit), n(o.shipping), c.due, o.status, o.tracking||'', n(o.collected)||'', o.notes||'']);
+  }
+  rows.push([]);
+  const t = totals(S.orders);
+  rows.push(['الإجمالي','','','','','','','',t.sales,t.deposits,'',t.due,'','','','']);
+  rows.push(['الصافي بعد خصم البريد','','','','','','','','','','','','','','',t.netCash]);
+  rows.push(['الربح التقديري','','','','','','','','','','','','','','',t.profit]);
+  try{
+    if(typeof XLSX==='undefined') throw new Error('no xlsx');
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{wch:6},{wch:11},{wch:18},{wch:13},{wch:12},{wch:26},{wch:18},{wch:6},{wch:8},{wch:8},{wch:8},{wch:9},{wch:11},{wch:16},{wch:9},{wch:18}];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'الطلبات');
+    XLSX.writeFile(wb, 'Gozx_orders_'+new Date().toISOString().slice(0,10)+'.xlsx');
+    toast('اتنزل ملف الإكسل');
+  }catch(e){
+    const csv = rows.map(r=>r.map(c=>'"'+String(c==null?'':c).replace(/"/g,'""')+'"').join(',')).join('\n');
+    const blob = new Blob(['\ufeff'+csv], {type:'text/csv;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'Gozx_orders.csv'; a.click();
+    toast('اتنزل CSV (يفتح في إكسل)');
+  }
+}
+function backup(){
+  const blob = new Blob([JSON.stringify({orders:S.orders, settings:S.settings, pending:S.pending}, null, 1)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'gozx-backup-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
+}
+function restore(inp){
+  const f = inp.files && inp.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = e=>{
+    try{
+      const d = JSON.parse(e.target.result);
+      if(Array.isArray(d.orders)) S.orders = d.orders;
+      if(d.settings) S.settings = Object.assign(S.settings, d.settings);
+      if(Array.isArray(d.pending)) S.pending = d.pending;
+      save(); render(); toast('اتسترجع النسخة');
+    }catch(err){ toast('ملف غلط'); }
+  };
+  rd.readAsText(f);
+}
+
+/* ---------- settings ---------- */
+function vSet(){
+  return `
+  <div class="card">
+    <h3>بوت تيليجرام</h3>
+    <div class="hint" style="margin-bottom:10px">
+      ١. افتح تيليجرام وكلّم <b>@BotFather</b> وابعت <span class="mono">/newbot</span><br>
+      ٢. اختار اسم، وهيديك توكن شكله <span class="mono">123456:AA...</span><br>
+      ٣. الصق التوكن هنا واحفظ، وبعدين دوس «زامن دلوقتي».
+    </div>
+    <div class="field"><label>توكن البوت</label>
+      <input id="s_tok" value="${esc(S.settings.botToken)}" placeholder="123456:AAH..." dir="ltr"></div>
+    <div class="row">
+      <button class="btn-acc" style="flex:1" onclick="saveTok()">حفظ التوكن</button>
+      <button onclick="syncNow()">زامن دلوقتي</button>
+    </div>
+    <div class="hint" style="margin-top:8px">آخر مزامنة: ${S.settings.lastSync?esc(S.settings.lastSync.slice(0,16).replace('T',' ')):'—'}</div>
+  </div>
+  <div class="card">
+    <h3>الشحن لكل محافظة (قبل الضريبة)</h3>
+    <div class="hint" style="margin-bottom:8px">الضريبة ${n(S.settings.vat)}% بتتضاف لوحدها. غيّر أي رقم وانزل تحت واضغط حفظ.</div>
+    <div class="grid g2">
+      ${GOVS.map(g=>`<div class="field" style="margin:0"><label>${g}</label>
+        <input data-gov="${g}" value="${n(S.settings.shippingByGov[g]||70)}" inputmode="numeric" class="govIn"></div>`).join('')}
+    </div>
+    <button style="width:100%;margin-top:10px" onclick="saveGovs()">حفظ أسعار الشحن</button>
+  </div>
+  <div class="card">
+    <h3>حسابات</h3>
+    <div class="grid g2">
+      <div class="field"><label>ضريبة الشحن %</label><input id="s_vat" value="${n(S.settings.vat)}" inputmode="numeric"></div>
+      <div class="field"><label>خصم البريد لكل تحصيل (ج)</label><input id="s_fee" value="${n(S.settings.codFee)}" inputmode="numeric"></div>
+      <div class="field"><label>تكلفة القطعة (ج)</label><input id="s_cost" value="${n(S.settings.costPerPiece)}" inputmode="numeric"></div>
+      <div class="field"><label>سعر الطقم الافتراضي (ج)</label><input id="s_price" value="${n(S.settings.defaultPrice)}" inputmode="numeric"></div>
+    </div>
+    <button class="btn-acc" style="width:100%" onclick="saveCalc()">حفظ</button>
+  </div>
+  <div class="card">
+    <h3>النسخ الاحتياطي</h3>
+    <div class="hint" style="margin-bottom:8px">البيانات محفوظة على الجهاز ده. اعمل نسخة كل فترة، أو استرجعها على موبايل تاني.</div>
+    <div class="row">
+      <button style="flex:1" onclick="exportExcel()">تصدير Excel</button>
+      <button style="flex:1" onclick="backup()">نسخة JSON</button>
+    </div>
+    <div style="margin-top:8px"><input type="file" accept=".json" onchange="restore(this)"></div>
+  </div>
+  <div class="card">
+    <h3>معلومات</h3>
+    <div class="hint">GOZX Accounts · نسخة 1.0 · البيانات على جهازك مش على سيرفر.</div>
+  </div>`;
+}
+function saveTok(){
+  S.settings.botToken = $('#s_tok').value.trim();
+  save(); toast('اتحفظ التوكن');
+}
+async function syncNow(){
+  try{
+    const r = await tgSync();
+    S.settings.lastSync = new Date().toISOString(); save(); render();
+    toast(r.skipped? 'حط التوكن الأول' : (r.added? 'وصل '+r.added+' رسالة جديدة':'مفيش جديد'));
+  }catch(e){ toast('مشكلة: '+e.message); }
+}
+function saveGovs(){
+  document.querySelectorAll('.govIn').forEach(i=>{ S.settings.shippingByGov[i.dataset.gov] = n(i.value); });
+  save(); toast('اتحفظت أسعار الشحن'); render();
+}
+function saveCalc(){
+  S.settings.vat = n($('#s_vat').value);
+  S.settings.codFee = n($('#s_fee').value);
+  S.settings.costPerPiece = n($('#s_cost').value);
+  S.settings.defaultPrice = n($('#s_price').value);
+  save(); toast('اتحفظ'); render();
+}
+
+/* ---------- router ---------- */
+function go(v){ S.view = v; location.hash = v; render(); window.scrollTo(0,0); }
+function render(){
+  const map = {home:vHome, new:vNew, orders:vOrders, post:vPost, set:vSet};
+  const html = (map[S.view]||vHome)();
+  $('#app').innerHTML = html;
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on', a.dataset.v===S.view));
+  $('#hdrSub').textContent = S.view==='home'?'حسابات الطلبات':S.view==='new'?'طلب جديد':S.view==='orders'?'الطلبات':S.view==='post'?'البريد المصري':'الإعدادات';
+  if(S.view==='new'){ const g=$('#f_gov'); if(g) g.dataset.x=1; updShip(); }
+}
+window.addEventListener('hashchange', ()=>{ const v=location.hash.replace('#',''); if(v && v!==S.view){ S.view=v; render(); }});
+document.addEventListener('DOMContentLoaded', ()=>{
+  load();
+  const v = location.hash.replace('#','');
+  if(['home','new','orders','post','set'].includes(v)) S.view=v;
+  render();
+  if(S.settings.botToken){ tgSync().then(r=>{ if(r.added) render(); }).catch(()=>{}); }
+  setInterval(()=>{ if(S.settings.botToken) tgSync().then(r=>{ if(r.added) render(); }).catch(()=>{}); }, 45000);
+});
